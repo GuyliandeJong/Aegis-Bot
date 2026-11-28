@@ -23,6 +23,7 @@ import isolate  # state files go to a temporary folder
 FOLDER = Path(tempfile.mkdtemp(prefix="update-data-", dir=str(isolate.DATA)))
 US.REQUEST_FILE = FOLDER / "update_request"
 US.BRANCHES_FILE = FOLDER / "update_branches"
+US.GIT_DIR = FOLDER / "git"
 
 
 class Interaction:
@@ -75,6 +76,32 @@ async def main():
     os.environ["REMOTE_UPDATE"] = "no"
     print("  REMOTE_UPDATE off ->", await suggest())
     os.environ["REMOTE_UPDATE"] = "true"
+    US.BRANCHES_FILE.unlink()
+
+    print("\n== patterns and the branches on origin ==")
+    origin = US.GIT_DIR / "refs" / "remotes" / "origin"
+    for name in ("feature/a", "feature/b/c", "fix/x", "other", "HEAD"):
+        (origin / name).parent.mkdir(parents=True, exist_ok=True)
+        (origin / name).write_text("0" * 40 + "\n")
+    (US.GIT_DIR / "packed-refs").write_text(
+        "# pack-refs with: peeled fully-peeled sorted\n"
+        + "".join(f"{'1' * 40} {ref}\n" for ref in (
+            "refs/remotes/origin/feature/packed", "refs/remotes/origin/fix/x",
+            "refs/heads/feature/local", "refs/remotes/upstream/feature/up", "refs/tags/feature/tag"))
+    )
+    print("  origin branches:", US.origin_branches())
+    US.BRANCHES_FILE.write_text("main\nfeature/*\nfix/*\n*\n?x\na[b]\nfeature/../x\n-y\n")
+    print("  patterns kept:", US.allowed_patterns())
+    print("  suggested:", await suggest())
+    print("  typed 'feature/b':", await suggest("feature/b"))
+    US.BRANCHES_FILE.write_text("main\nfeature/*\n")
+    print("  only feature/*:", await suggest())
+    US.BRANCHES_FILE.write_text("main\n")
+    print("  a plain list ignores origin:", await suggest())
+    US.BRANCHES_FILE.write_text("main\nfeature/*\n")
+    import shutil
+    shutil.rmtree(US.GIT_DIR)
+    print("  no repository files:", await suggest())
     US.BRANCHES_FILE.unlink()
 
     print("\n== the confirmation ==")

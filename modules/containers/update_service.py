@@ -19,23 +19,30 @@ reads it is a root-owned copy with root-owned settings, and refuses to
 run while the container could write to the project folder.
 """
 
+import fnmatch
 import os
 import re
 import secrets
 import time
 
-from config.paths import DATA_DIR
+from config.paths import CONFIG_DIR, DATA_DIR
 
 
 REQUEST_FILE = DATA_DIR / "update_request"
 
-# The branches the server accepts, one per line, written by
-# scripts/install_update_service.sh. Only used to suggest branches: the
-# host script checks its own root-owned list, whatever this file says.
+# The branches the server accepts, one name or pattern per line, written
+# by scripts/install_update_service.sh. A pattern may use * (feature/*).
+# Only used to suggest branches: the host script checks its own
+# root-owned list, whatever this file says.
 BRANCHES_FILE = DATA_DIR / "update_branches"
+
+# The project's own repository, read only to see which branches exist on
+# origin (the host script refreshes them with every update).
+GIT_DIR = CONFIG_DIR.parent / ".git"
 
 # The same rule as scripts/update_host.sh: a plain git branch name.
 _BRANCH = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$")
+_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/*-]{0,99}$")
 
 
 def enabled() -> bool:
@@ -53,19 +60,62 @@ def valid_branch(name: str) -> bool:
     )
 
 
-def allowed_branches() -> list[str]:
-    """The branches the server accepts; empty when the file is missing."""
+def allowed_patterns() -> list[str]:
+    """The names and patterns the server accepts; empty without the file."""
     try:
         lines = BRANCHES_FILE.read_text(errors="ignore").splitlines()
     except OSError:
         return []
 
-    names: list[str] = []
+    patterns: list[str] = []
 
     for line in lines[:200]:
-        name = line.strip()
+        pattern = line.strip()
 
-        if valid_branch(name) and name not in names:
+        if _PATTERN.match(pattern) and ".." not in pattern and pattern not in patterns:
+            patterns.append(pattern)
+
+    return patterns
+
+
+def origin_branches() -> list[str]:
+    """Branch names the repository knows on origin, from its own files."""
+    prefix = "refs/remotes/origin/"
+    names: set[str] = set()
+    folder = GIT_DIR / prefix
+
+    try:
+        for path in list(folder.rglob("*"))[:2000]:
+            if path.is_file():
+                names.add(path.relative_to(folder).as_posix())
+    except OSError:
+        pass
+
+    try:
+        for line in (GIT_DIR / "packed-refs").read_text(errors="ignore").splitlines():
+            ref = line.partition(" ")[2]
+
+            if ref.startswith(prefix):
+                names.add(ref[len(prefix):])
+    except OSError:
+        pass
+
+    names.discard("HEAD")
+
+    return sorted(name for name in names if valid_branch(name))
+
+
+def allowed_branches() -> list[str]:
+    """
+    Branches to suggest: the plain names the server lists, then the
+    branches on origin that match one of its patterns.
+    """
+    patterns = allowed_patterns()
+    names = [p for p in patterns if "*" not in p and valid_branch(p)]
+    wildcards = [p for p in patterns if "*" in p]
+
+    for name in origin_branches():
+        if name not in names and any(fnmatch.fnmatchcase(name, p) for p in wildcards):
             names.append(name)
 
     return names

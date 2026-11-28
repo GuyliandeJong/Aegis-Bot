@@ -103,14 +103,14 @@ class P:
         text = raw if raw is not None else f"id={id}\nbranch={branch}\ntime={int(time.time()) if stamp is None else stamp}\nby={by}\n"
         (self.path / "data" / "update_request").write_text(text)
 
-    def run(self, args=(), **extra):
+    def run(self, args=(), cwd=None, **extra):
         for f in (CALLS, HOOKS):
             f.write_text("")
         env = {**os.environ, "PATH": f"{BIN}:{os.environ['PATH']}", "HOME": str(WORK / "home"), "CALLS": str(CALLS), "HOOKS": str(HOOKS),
                "WORK": str(WORK), "UPDATE_READY_TIMEOUT": "2", "XDG_STATE_HOME": str(self.state), "AEGIS_UPDATE_CONF": str(self.conf),
                "AEGIS_UPDATE_TESTING": "1", "MOUNTS": self.mounts, **extra}
         (WORK / "pulled").unlink(missing_ok=True)
-        result = subprocess.run(["bash", str(ROOT / "scripts" / "update_host.sh"), *args], capture_output=True, text=True, env=env, timeout=30)
+        result = subprocess.run(["bash", str(ROOT / "scripts" / "update_host.sh"), *args], capture_output=True, text=True, env=env, timeout=30, cwd=cwd)
         calls = CALLS.read_text().splitlines()
         hooks = HOOKS.read_text().splitlines()
         return result, calls, hooks
@@ -222,10 +222,19 @@ def main():
     print("  docker cannot inspect the container        -> update", "runs" if started(calls) else "refused")
 
     print("\n== the branch allowlist ==")
-    for allowed, branch in [("main", "main"), ("main", "feature/new-thing"), ("main,feature/new-thing", "feature/new-thing"), ("main", "mai"), ("feature/new-thing", "feature/new"), ("main", "main,x")]:
+    for allowed, branch in [("main", "main"), ("main", "feature/new-thing"), ("main,feature/new-thing", "feature/new-thing"), ("main", "mai"), ("feature/new-thing", "feature/new"), ("main", "main,x"),
+                            ("main,feature/*", "feature/new-thing"), ("main,feature/*", "feature/a/b"), ("main,feature/*", "main"), ("main,feature/*", "feature"),
+                            ("main,feature/*", "xfeature/new"), ("main,feature/*", "fix/new"), ("fix/*,feature/*", "fix/alert"), ("main,feature/*", "feature/*"), ("v*", "v1.2.0")]:
         p = P(branches=allowed); p.request(id=f"1700000300-allow{COUNTER[0]:04d}", branch=branch)
         result, calls, hooks = p.run()
         print(f"  allowed {allowed!r:26} asked {branch!r:22} -> {'runs' if started(calls) else 'refused'}")
+    for label, text in [("only a star", "*"), ("a star after a name", "main,*"), ("a trailing comma", "main,"), ("an empty entry", "main,,x"), ("a question mark", "main,fe?ture/x"), ("a bracket", "main,f[ea]/x"), ("a space", "main, x")]:
+        p = P(branches=text); p.request(id=f"1700000398-badlist{COUNTER[0]:02d}")
+        result, calls, hooks = p.run()
+        print(f"  settings branches {label:22} -> exit {result.returncode} | {clean(result.stderr.strip())[:24]} | update started: {started(calls)}")
+    p = P(branches="main,feature/*"); p.request(id="1700000397-shownstar0", branch="fix/other")
+    (WORK / "feature").mkdir(exist_ok=True); (WORK / "feature" / "x").write_text("")
+    result, calls, hooks = p.run(cwd=WORK); print("  a pattern is shown as written, not expanded (a matching folder is in the working directory):", [l for l in embeds(hooks)[-1]["description"].split("\n") if l.startswith("Allowed")][0])
     p = P(branches="main"); p.request(id="1700000399-whyrefuse", branch="feature/new-thing")
     result, calls, hooks = p.run()
     print("  the refusal says why:", messages(hooks)[-1])
@@ -375,6 +384,11 @@ def main():
     print("  units written:", sorted(f.name for f in (prefix / "etc/systemd/system").iterdir()))
     listed = p.path / "data" / "update_branches"
     print("  the branches the bot suggests:", listed.read_text().split(), "| stray temporary files:", [f.name for f in (p.path / "data").iterdir() if f.name.startswith(".update_branches")])
+    install("--branches", "main,feature/*,fix/*")
+    print("  patterns reach the settings and the suggestions file:", [l for l in (prefix / "etc/aegis-bot/update.conf").read_text().splitlines() if l.startswith("branches")], listed.read_text().split())
+    for text in ("*", "main,*", "main,", "main,,x", "main,f?x", "main, x"):
+        result = install("--branches", text)
+        print(f"  --branches {text!r:12} -> exit {result.returncode} | {result.stderr.strip().splitlines()[0][:40]}")
     victim = WORK / "victim.txt"
     victim.write_text("keep me\n")
     listed.unlink()

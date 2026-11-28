@@ -13,7 +13,8 @@
 #                        run with --project-directory DIR); default: the
 #                        project folder
 #   --webhook URL        Discord webhook for the start and the result
-#   --branches a,b       branches /bot update may switch to (default: main)
+#   --branches a,b       branches /bot update may switch to; a name or a
+#                        pattern with * such as feature/* (default: main)
 #   --cooldown SECONDS   minimum time between two updates (default: 300)
 #
 # Run it as your own user; it asks for your sudo password once. It
@@ -73,7 +74,8 @@ esac
 [[ "$PROJECT" =~ $PATH_RE ]] || die "The project path has characters this script does not accept: $PROJECT"
 [ -z "$COMPOSE_DIR" ] || [[ "$COMPOSE_DIR" =~ $PATH_RE ]] || die "--compose-dir must be an absolute path"
 [ -z "$WEBHOOK" ] || [[ "$WEBHOOK" =~ ^https://[A-Za-z0-9._~:/?#@!\$\&\(\)*+,\;=%-]{1,300}$ ]] || die "--webhook must be an https URL"
-[[ "$BRANCHES" =~ ^[A-Za-z0-9][A-Za-z0-9._/,-]{0,300}$ ]] || die "--branches must be a comma separated list of branch names"
+[[ "$BRANCHES" =~ ^[A-Za-z0-9][A-Za-z0-9._/*,-]{0,300}$ ]] && [[ "$BRANCHES" != *, ]] && ! [[ "$BRANCHES" =~ ,[^A-Za-z0-9] ]] \
+    || die "--branches must be a comma separated list of branch names or patterns such as feature/* (each starting with a letter or digit)"
 [[ "$COOLDOWN" =~ ^[0-9]{1,5}$ ]] || die "--cooldown must be a number of seconds"
 
 OWNER="${SUDO_USER:-$(id -un)}"
@@ -139,7 +141,8 @@ DATA="$PROJECT/data"
 
 if [ -d "$DATA" ] && [ ! -L "$DATA" ]; then
     TMP_BRANCHES="$(mktemp "$DATA/.update_branches.XXXXXX")"
-    printf '%s\n' ${BRANCHES//,/ } > "$TMP_BRANCHES"
+    IFS=, read -r -a LISTED <<< "$BRANCHES"
+    printf '%s\n' "${LISTED[@]}" > "$TMP_BRANCHES"
     mv -fT "$TMP_BRANCHES" "$DATA/update_branches"
 fi
 

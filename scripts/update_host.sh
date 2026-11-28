@@ -87,7 +87,7 @@ PATH_RE='^/[A-Za-z0-9._/-]{1,200}$'
 [[ "$OWNER" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || die "Bad owner in $CONF"
 [ -z "$COMPOSE_DIR" ] || { [[ "$COMPOSE_DIR" =~ $PATH_RE ]] && [[ "$COMPOSE_DIR" != *..* ]]; } || die "Bad compose_dir in $CONF"
 [ -z "$WEBHOOK" ] || [[ "$WEBHOOK" =~ ^https://[A-Za-z0-9._~:/?#@!\$\&\(\)*+,\;=%-]{1,300}$ ]] || die "Bad webhook in $CONF"
-[[ "$BRANCHES" =~ ^[A-Za-z0-9][A-Za-z0-9._/,-]{0,300}$ ]] || die "Bad branches in $CONF"
+[[ "$BRANCHES" =~ ^[A-Za-z0-9][A-Za-z0-9._/*,-]{0,300}$ ]] && [[ "$BRANCHES" != *, ]] && ! [[ "$BRANCHES" =~ ,[^A-Za-z0-9] ]] || die "Bad branches in $CONF"
 [[ "$COOLDOWN" =~ ^[0-9]{1,5}$ ]] || die "Bad cooldown in $CONF"
 [[ "$CONTAINER" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,60}$ ]] || die "Bad container in $CONF"
 
@@ -122,9 +122,11 @@ embed() {
 }
 
 allowed_line() {
-    local name list=""
+    local name names list=""
 
-    for name in ${BRANCHES//,/ }; do list="$list $(code "$name")"; done
+    IFS=, read -r -a names <<< "$BRANCHES"
+
+    for name in "${names[@]}"; do list="$list $(code "$name")"; done
 
     printf 'Allowed:%s' "$list"
 }
@@ -247,10 +249,23 @@ if ! [[ "$branch" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$ ]] \
     refuse "that is not a valid branch name"
 fi
 
-case ",$BRANCHES," in
-    *",$branch,"*) ;;
-    *) refuse "$branch is not in the branches this server allows ($BRANCHES)" ;;
-esac
+branch_allowed() {
+    # The settings list names and patterns; * matches any text, / included.
+    # The pattern characters are checked above, so nothing else can occur.
+    local pattern patterns
+
+    IFS=, read -r -a patterns <<< "$BRANCHES"
+
+    for pattern in "${patterns[@]}"; do
+        # shellcheck disable=SC2053
+        [[ "$1" == $pattern ]] && return 0
+    done
+
+    return 1
+}
+
+branch_allowed "$branch" \
+    || refuse "$branch is not in the branches this server allows ($BRANCHES)"
 
 last_time="$(cat "$LAST_TIME" 2>/dev/null || echo 0)"
 [[ "$last_time" =~ ^[0-9]+$ ]] || last_time=0

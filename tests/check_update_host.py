@@ -373,7 +373,16 @@ def main():
     copy = prefix / "usr/local/lib/aegis-bot/update_host.sh"
     print("  script copied unchanged:", copy.read_bytes() == (ROOT / "scripts" / "update_host.sh").read_bytes(), "| mode:", oct(copy.stat().st_mode & 0o777))
     print("  units written:", sorted(f.name for f in (prefix / "etc/systemd/system").iterdir()))
+    listed = p.path / "data" / "update_branches"
+    print("  the branches the bot suggests:", listed.read_text().split(), "| stray temporary files:", [f.name for f in (p.path / "data").iterdir() if f.name.startswith(".update_branches")])
+    victim = WORK / "victim.txt"
+    victim.write_text("keep me\n")
+    listed.unlink()
+    listed.symlink_to(victim)
+    install("--branches", "main")
+    print("  a symlink planted in its place is replaced, not followed:", victim.read_text() == "keep me\n", "|", listed.is_symlink(), "|", listed.read_text().split())
     result = install("--uninstall")
+    print("  uninstall removes the branches file too:", not listed.exists() and not listed.is_symlink())
     print("  uninstall removes everything:", not any((prefix / d).exists() and any((prefix / d).iterdir()) for d in ("etc/systemd/system", "etc/aegis-bot", "usr/local/lib/aegis-bot")))
     shutil.rmtree(prefix, ignore_errors=True)
     result = install(mounts=f"bind true {p.path}\\n")

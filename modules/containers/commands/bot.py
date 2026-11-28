@@ -250,7 +250,7 @@ class BotCog(commands.Cog):
         name="update",
         description="Fetch a branch on the server and restart the bot with it.",
     )
-    @app_commands.describe(branch="Branch to update to (default: main).")
+    @app_commands.describe(branch="Branch to update to (default: main). The list shows the branches this server accepts.")
     async def update(
         self,
         interaction: discord.Interaction,
@@ -305,6 +305,27 @@ class BotCog(commands.Cog):
             view=view,
             ephemeral=True,
         )
+
+    @update.autocomplete("branch")
+    async def update_branches(
+        self,
+        interaction: discord.Interaction,
+        current: str,
+    ) -> list[app_commands.Choice[str]]:
+        """The branches the server accepts. Nothing for other users."""
+        if not update_service.enabled():
+            return []
+
+        if not PortainerService().is_user_allowed(interaction.user.id):
+            return []
+
+        wanted = current.strip().lower()
+
+        return [
+            app_commands.Choice(name=name, value=name)
+            for name in update_service.allowed_branches()
+            if wanted in name.lower()
+        ][:25]
 
 
 async def setup(bot: commands.Bot):

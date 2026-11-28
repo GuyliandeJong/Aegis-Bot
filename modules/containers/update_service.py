@@ -29,6 +29,11 @@ from config.paths import DATA_DIR
 
 REQUEST_FILE = DATA_DIR / "update_request"
 
+# The branches the server accepts, one per line, written by
+# scripts/install_update_service.sh. Only used to suggest branches: the
+# host script checks its own root-owned list, whatever this file says.
+BRANCHES_FILE = DATA_DIR / "update_branches"
+
 # The same rule as scripts/update_host.sh: a plain git branch name.
 _BRANCH = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$")
 
@@ -46,6 +51,24 @@ def valid_branch(name: str) -> bool:
         and not name.endswith(("/", ".lock", "."))
         and "//" not in name
     )
+
+
+def allowed_branches() -> list[str]:
+    """The branches the server accepts; empty when the file is missing."""
+    try:
+        lines = BRANCHES_FILE.read_text(errors="ignore").splitlines()
+    except OSError:
+        return []
+
+    names: list[str] = []
+
+    for line in lines[:200]:
+        name = line.strip()
+
+        if valid_branch(name) and name not in names:
+            names.append(name)
+
+    return names
 
 
 def write_request(branch: str, user_id: int) -> str:

@@ -22,6 +22,7 @@ import isolate  # state files go to a temporary folder
 
 FOLDER = Path(tempfile.mkdtemp(prefix="update-data-", dir=str(isolate.DATA)))
 US.REQUEST_FILE = FOLDER / "update_request"
+US.BRANCHES_FILE = FOLDER / "update_branches"
 
 
 class Interaction:
@@ -58,6 +59,23 @@ async def main():
         i = Interaction(); await cog.update.callback(cog, i, name)
         print(f"  {name[:24]!r:28} -> refused as not a valid branch name:", "is not a valid branch name" in i.log[0][1] and "view" not in i.log[0][2])
     print("  valid_branch:", [US.valid_branch(n) for n in ("main", "feature/ops-additions", "v1.2.0", "a..b", "-x", "a/", "x.lock")])
+
+    print("\n== the branch suggestions ==")
+    async def suggest(text="", uid=42):
+        return [c.value for c in await cog.update_branches(Interaction(uid=uid), text)]
+    print("  no file yet ->", await suggest())
+    US.BRANCHES_FILE.write_text("main\nfeature/ops-additions\nfix/Temperature-alert\n\nmain\n--upload-pack=x\na b\n../x\nv1.2.0\n")
+    print("  the valid names, once each ->", await suggest())
+    print("  typed 'TEMP' (any case) ->", await suggest("TEMP"))
+    print("  typed 'zzz' ->", await suggest("zzz"))
+    print("  names and values match:", all(c.name == c.value for c in await cog.update_branches(Interaction(), "")))
+    print("  a user who may not update ->", await suggest(uid=7))
+    US.BRANCHES_FILE.write_text("".join(f"b{n}\n" for n in range(60)))
+    print("  at most 25 suggested:", len(await suggest()), "| allowed names read:", len(US.allowed_branches()))
+    os.environ["REMOTE_UPDATE"] = "no"
+    print("  REMOTE_UPDATE off ->", await suggest())
+    os.environ["REMOTE_UPDATE"] = "true"
+    US.BRANCHES_FILE.unlink()
 
     print("\n== the confirmation ==")
     i = Interaction(); await cog.update.callback(cog, i, " fix/temperature-alert-layout ")

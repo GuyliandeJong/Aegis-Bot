@@ -101,7 +101,7 @@ fi
 if [ "$ACTION" = uninstall ]; then
     [ -n "$TESTING" ] || systemctl disable --now aegis-bot-update.path 2>/dev/null || true
     for name in $NAMES; do rm -f "$UNIT_DIR/$name"; done
-    rm -f "$SCRIPT_DIR/update_host.sh" "$CONF_DIR/update.conf"
+    rm -f "$SCRIPT_DIR/update_host.sh" "$CONF_DIR/update.conf" "$PROJECT/data/update_branches"
     [ -n "$TESTING" ] || systemctl daemon-reload
     echo "Removed the Aegis-Bot update units, script and settings."
     exit 0
@@ -130,6 +130,18 @@ container=aegis-bot
 CONF
 install -m 0640 "${OWN_CONF[@]}" "$TMP_CONF" "$CONF_DIR/update.conf"
 rm -f "$TMP_CONF"
+
+# The bot suggests these branches in /bot update. The container can write
+# to data/, so the file is made with mktemp (a new file with a random
+# name) and moved into place with mv -T, which replaces a symlink instead
+# of following it. The host script never reads this file.
+DATA="$PROJECT/data"
+
+if [ -d "$DATA" ] && [ ! -L "$DATA" ]; then
+    TMP_BRANCHES="$(mktemp "$DATA/.update_branches.XXXXXX")"
+    printf '%s\n' ${BRANCHES//,/ } > "$TMP_BRANCHES"
+    mv -fT "$TMP_BRANCHES" "$DATA/update_branches"
+fi
 
 # The installed script checks the container the same way before every
 # update. Nothing is switched on while the check fails.

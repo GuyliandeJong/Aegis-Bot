@@ -95,13 +95,38 @@ PATH_RE='^/[A-Za-z0-9._/-]{1,200}$'
 
 PROJECT="$(realpath -m "$PROJECT")"
 
-send() {
-    # Plain text for a Discord webhook: no quotes, backslashes or newlines.
+# Webhook messages are Discord embeds. Every value that is not written
+# in this script is passed through clean() first, so a branch name, a
+# git error or a path can never break the JSON or add formatting.
+
+BLUE=5793266
+GREEN=5763719
+RED=15548997
+AMBER=16705372
+
+clean() {
+    # Printable ASCII only, without quotes, backslashes or backticks.
+    printf '%s' "$1" | tr -cd '\n\040-\176' | tr -d '"\\`' | cut -c1-"${2:-300}"
+}
+
+code() { printf '`%s`' "$(clean "$1" 100)"; }
+
+embed() {
+    # embed COLOUR TITLE DESCRIPTION (the description may span lines)
     [ -n "$WEBHOOK" ] || return 0
-    local text
-    text="$(printf '%s' "$1" | tr -d '"\\' | tr '\n\r' '  ' | cut -c1-1800)"
+    local description
+    description="$(printf '%s' "$3" | sed ':a;N;$!ba;s/\n/\\n/g' | cut -c1-3800)"
     curl -sS -m 15 -H "Content-Type: application/json" \
-        -d "{\"content\": \"$text\"}" "$WEBHOOK" > /dev/null 2>&1
+        -d "{\"embeds\": [{\"title\": \"$2\", \"description\": \"$description\", \"color\": $1, \"footer\": {\"text\": \"Aegis-Bot update\"}, \"timestamp\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}], \"allowed_mentions\": {\"parse\": []}}" \
+        "$WEBHOOK" > /dev/null 2>&1
+}
+
+allowed_line() {
+    local name list=""
+
+    for name in ${BRANCHES//,/ }; do list="$list $(code "$name")"; done
+
+    printf 'Allowed:%s' "$list"
 }
 
 # ---- what the container can reach ------------------------------------
@@ -197,11 +222,21 @@ fi
 echo "$id" > "$LAST"
 
 mention=""
-[[ "$by" =~ ^[0-9]{1,25}$ ]] && mention=" (requested by <@$by>)"
+by_line=""
+
+if [[ "$by" =~ ^[0-9]{1,25}$ ]]; then
+    mention=" (requested by <@$by>)"
+    by_line="Requested by <@$by>"
+fi
 
 refuse() {
     log "refused $id: $1"
-    send "Update refused$mention: $1."
+    embed "$AMBER" "⚠️ Update refused" "⚠️ **Update refused**
+$(clean "$1" 600).
+$by_line
+
+🌿 **Branches**
+$(allowed_line)"
     exit 0
 }
 
@@ -232,14 +267,24 @@ echo "$now" > "$LAST_TIME"
 
 fail() {
     log "FAILED $id: $1"
-    local tail_text
-    tail_text="$(tail -n 4 "$LOG" | tr -d '"\\' | tr '\n' ' ')"
-    send "Update to $branch failed$mention: $1. Last log lines: $tail_text"
+    embed "$RED" "❌ Update failed" "❌ **Update to $(code "$branch") failed**
+$(clean "$1" 600).
+$by_line
+
+📜 **Last log lines**
+\`\`\`
+$(clean "$(tail -n 4 "$LOG")" 200)
+\`\`\`
+
+🌿 **Branches**
+$(allowed_line)"
     exit 0
 }
 
 log "update $id to $branch$mention"
-send "Updating Aegis-Bot to $branch$mention. The bot restarts in a moment."
+embed "$BLUE" "🔄 Update started" "🔄 **Updating to $(code "$branch")**
+$by_line
+The bot restarts in a moment."
 
 cd "$PROJECT" || fail "the project folder is missing"
 
@@ -290,10 +335,29 @@ while [ "$waited" -lt "$READY_TIMEOUT" ]; do
         log "done $id: $before -> $after in ${took}s"
 
         if [ "$before" = "$after" ]; then
-            send "Aegis-Bot restarted on $branch ($after, already up to date), ready after ${took}s."
+            changed="➖ Already up to date: $(code "$branch") $(code "$after")"
         else
-            send "Aegis-Bot updated to $branch: $before -> $after, ready after ${took}s."
+            changed="🔄 Updated: $(code "$branch") $(code "$before") → $(code "$after")"
         fi
+
+        origin="$(git ls-remote --heads origin 2>/dev/null | sed -n 's|.*\trefs/heads/||p' \
+            | grep -E '^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$' | head -n 15)"
+        others=""
+
+        for name in $origin; do others="$others $(code "$name")"; done
+
+        embed "$GREEN" "✅ Update finished" "✅ **Code**
+$changed
+
+✅ **Restart**
+🕐 Ready after ${took}s
+$by_line
+
+🌿 **Branches**
+$(allowed_line)
+On origin:${others:- none found}
+
+🏁 **Update finished** — $(code "$branch") is running."
 
         exit 0
     fi

@@ -1,6 +1,7 @@
-"""The host side of /bot update with stubbed git, docker and curl: settings only from the root-owned file (never the project's .env, never executed), the container's mounts checked before every update (writable project, ancestors, the Docker socket, privileged), branch allowlist, cooldown, request files that are symlinks, FIFOs or too large, branch names that are attacks, ignored and failed requests, a plain webhook text, and the installer copying a root-owned script and refusing to switch on with unsafe mounts."""
+"""The host side of /bot update with stubbed git, docker and curl: settings only from the root-owned file (never the project's .env, never executed), the container's mounts checked before every update (writable project, ancestors, the Docker socket, privileged), branch allowlist, cooldown, request files that are symlinks, FIFOs or too large, branch names that are attacks, ignored and failed requests, webhook embeds that stay valid JSON whatever a git error contains, the branches line, and the installer copying a root-owned script and refusing to switch on with unsafe mounts."""
 import fcntl
 import logging
+import json
 import os
 import re
 import shutil
@@ -33,8 +34,8 @@ echo "git $*" >> "$CALLS"
 while [ "$1" = "-c" ]; do shift 2; done
 case "$1" in
   rev-parse) if [ -f "$WORK/pulled" ]; then echo "${AFTER:-def5678}"; else echo "${BEFORE:-abc1234}"; fi ;;
-  fetch) [ "${FAIL:-}" = fetch ] && { echo "fatal: unable to access 'https://example.test/r.git'"; exit 1; }; exit 0 ;;
-  ls-remote) [ "${FAIL:-}" = ls-remote ] && exit 2; exit 0 ;;
+  fetch) [ "${FAIL:-}" = fetch ] && { echo "fatal: unable to access 'https://example.test/r.git'"; [ -n "${EVIL:-}" ] && echo "$EVIL"; exit 1; }; exit 0 ;;
+  ls-remote) [ "${FAIL:-}" = ls-remote ] && exit 2; [ -n "${HEADS:-}" ] && printf '%b' "$HEADS"; exit 0 ;;
   show-ref) [ "${LOCAL_BRANCH:-yes}" = yes ] && exit 0; exit 1 ;;
   switch) [ "${FAIL:-}" = switch ] && { echo "error: Your local changes would be overwritten"; exit 1; }; exit 0 ;;
   pull) [ "${FAIL:-}" = pull ] && { echo "fatal: Not possible to fast-forward"; exit 1; }; touch "$WORK/pulled"; exit 0 ;;
@@ -115,9 +116,21 @@ class P:
         return result, calls, hooks
 
 
-def messages(hooks):
-    # The elapsed seconds depend on the clock, so they are always shown as 0.
-    return [re.sub(r"ready after \d+s", "ready after 0s", h[len('BODY {"content": "'):].rstrip('"}')) for h in hooks if h.startswith("BODY")]
+def embeds(hooks):
+    # Every body must be valid JSON with exactly one embed and no plain content.
+    bodies = [json.loads(h[len("BODY "):]) for h in hooks if h.startswith("BODY")]
+    assert all(set(b) == {"embeds", "allowed_mentions"} and len(b["embeds"]) == 1 for b in bodies), bodies
+    return [b["embeds"][0] for b in bodies]
+
+
+def flat(embed):
+    # One line per message; the elapsed seconds depend on the clock, so they are always 0.
+    text = embed["title"] + " | " + embed["description"].replace("\n", " / ")
+    return re.sub(r"Ready after \d+s", "Ready after 0s", text)
+
+
+def messages(hooks): return [flat(e) for e in embeds(hooks)]
+def reason(hooks): return embeds(hooks)[-1]["description"].split("\n")[1].rstrip(".")
 def urls(hooks): return sorted({h[4:] for h in hooks if h.startswith("URL")})
 def git_calls(calls): return [c for c in calls if c.startswith("git ") and "fetch" in c or c.startswith("git -c core.hooksPath=/dev/null -c core.fsmonitor=false")]
 def started(calls): return any(c.startswith("git") for c in calls) or any(c.startswith("docker compose") for c in calls)
@@ -283,19 +296,33 @@ def main():
         result, calls, hooks = p.run(FAIL=stage)
         message = messages(hooks)[-1]
         later = [c for c in calls if c.startswith("docker compose") and stage in ("fetch", "ls-remote", "switch", "pull")]
-        print(f"  {stage:9} -> {message.split(':')[0].replace('(requested by <@42>)', '').strip()} | {message.split(': ', 1)[1].split('. Last')[0][:62]} | docker started anyway: {bool(later)}")
+        print(f"  {stage:9} -> {embeds(hooks)[-1]['title']} | {reason(hooks)[:62]} | docker started anyway: {bool(later)}")
     p = P(); p.request(id="1700000801-notready0")
     result, calls, hooks = p.run(NO_READY="yes")
-    print("  not ready ->", messages(hooks)[-1].split(": ", 1)[1].split(". Last")[0])
+    print("  not ready ->", reason(hooks))
     p = P(); p.request(id="1700000802-stopped00")
     result, calls, hooks = p.run(NO_READY="yes", STOPPED="yes")
-    print("  stopped   ->", messages(hooks)[-1].split(": ", 1)[1].split(". Last")[0])
+    print("  stopped   ->", reason(hooks))
 
-    print("\n== the webhook text stays plain ==")
+    print("\n== the webhook text stays safe ==")
     p = P(); p.request(id="1700000900-plain000")
-    result, calls, hooks = p.run(FAIL="fetch")
-    body = messages(hooks)[-1]
-    print("  quotes, backslashes or newlines inside the text:", any(ch in body for ch in ('"', "\\", "\n")), "| length under 2000:", len(body) < 2000)
+    evil = 'x"y\\z`w \u00e9 \U0001F642 "}], "content": "pwned'
+    result, calls, hooks = p.run(FAIL="fetch", EVIL=evil)
+    embed = embeds(hooks)[-1]
+    log_lines = embed["description"].split("```")[1]
+    print("  valid JSON, one embed, no plain content:", True, "| title:", embed["title"], "| colour:", embed["color"])
+    print("  hostile git output in the log lines:", [c for c in ('"', "\\", "\u00e9", "\U0001F642") if c in log_lines], "| one code block:", embed["description"].count("```") == 2)
+    print("  length under 4096:", len(embed["description"]) < 4096)
+
+    print("\n== the branches in the finished message ==")
+    p = P(branches="main,feature/new-thing"); p.request(id="1700000910-branches0")
+    heads = "aaa\\trefs/heads/main\nbbb\\trefs/heads/feature/new-thing\nccc\\trefs/heads/fix/other\nddd\\trefs/heads/bad name\neee\\trefs/heads/we\"ird\nfff\\trefs/heads/-x\n"
+    result, calls, hooks = p.run(HEADS=heads)
+    lines = embeds(hooks)[-1]["description"].split("\n")
+    print("  allowed:", [l for l in lines if l.startswith("Allowed")][0], "| on origin:", [l for l in lines if l.startswith("On origin")][0])
+    p = P(); p.request(id="1700000911-branches1")
+    result, calls, hooks = p.run()
+    print("  none found on origin:", [l for l in embeds(hooks)[-1]["description"].split("\n") if l.startswith("On origin")][0])
 
     print("\n== no webhook set ==")
     p = P(webhook=""); p.request(id="1700000901-nohook000")

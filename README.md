@@ -159,6 +159,8 @@ Each script explains its setup at the top; the backup is described in
   option in detail.
 - [docs/development.md](docs/development.md): how the code fits
   together, how to add a module, and how to run the checks.
+- [docs/roadmap.md](docs/roadmap.md): what is planned, blocked or
+  waiting to be tested.
 - [SECURITY.md](SECURITY.md): reporting a security problem.
 - [CONTRIBUTING.md](CONTRIBUTING.md): changes and pull requests.
 

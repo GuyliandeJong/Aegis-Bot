@@ -23,6 +23,7 @@ one Discord server and runs in Docker.
 | containers | Docker containers through Portainer: control, restarting the bot, crash alerts, Watchtower updates, images with updates | `/container`, `/bot` | `PORTAINER_URL`, `PORTAINER_API_KEY`, `PORTAINER_ENDPOINT_ID` |
 | torrents | qBittorrent: search (Jackett), add, list, approvals, watchlist, seeding cleanup, VPN check | `/torrent` | `QBITTORRENT_HOST`, `QBITTORRENT_USERNAME`, `QBITTORRENT_PASSWORD` |
 | jellyfin | Jellyfin: movie lookup with watched state, now playing, new content, subtitles, copies between servers | `/jellyfin` | `JELLYFIN_1_URL`, `JELLYFIN_1_API_KEY` |
+| gamevault | GameVault game library: status, search, recent additions, new game alerts, re-indexing | `/gamevault` | `GAMEVAULT_URL`, `GAMEVAULT_API_KEY` |
 | wol | Wake and sleep a computer through GPTWOL | `/wol` | `GPTWOL_HOST`, `GPTWOL_TARGET_IP`, `GPTWOL_TARGET_MAC` |
 | minecraft | Minecraft Java server status, joins, down alerts | `/minecraft` | `MINECRAFT_SERVERS` |
 | uptime | Public URLs answering and their TLS certificates | — | `UPTIME_URLS` |

@@ -260,6 +260,21 @@ there when it gets such a check.
   `UPTIME_INTERVAL` in `__init__`, since `.env` is loaded after the
   monitors are imported. Checked against local servers with test
   certificates only.
+- `modules/gamevault/gamevault_service.py` calls GameVault's REST API
+  (`/api/status` without a key, `/api/games` and `PUT /api/games/reindex`
+  with `X-Api-Key`; the paging, `search` and `sortBy` parameters are
+  nestjs-paginate's). It was written against the GameVault backend's
+  source (Phalcode/gamevault-backend 17.2.0: `games.controller.ts`,
+  `status.controller.ts`), not against a running server, so check a new
+  GameVault version's changelog when something stops matching. It reads
+  only the top-level `title`, `version`, `size` and `created_at` of a
+  game (the per-version data is newer than 17.0). The re-index answers
+  with an empty body when it is done, so `reindex()` compares the game
+  count before and after instead of reading a result. `LibraryMonitor`
+  keeps the newest `created_at` it has seen in
+  `data/gamevault_library_state.json` and reads `GAMEVAULT_INTERVAL` in
+  `__init__`, since `.env` is loaded after the monitors are imported.
+  Checked against a fake server only.
 - `modules/minecraft/minecraft_service.py` speaks the Minecraft Java Edition
   Server List Ping with asyncio streams (no library): handshake with
   next state 1, status request, then ping/pong for the latency (the

@@ -24,6 +24,9 @@ off, and its commands and alerts do not exist.
 | `/minecraft` | Minecraft servers: online or not, version, players and latency | Everyone (private reply) | minecraft |
 | `/wan` | Public IP address | Administrators | wan |
 | `/wol` | Wakes the configured computer, or reports that it is already awake | Administrators | wol |
+| `/gamevault status` | Whether GameVault is up, its version and how many games it holds | Everyone | gamevault |
+| `/gamevault search`, `/gamevault recent` | Games by title; the games added last | Everyone | gamevault |
+| `/gamevault reindex` | Makes GameVault read its games folder again | Administrators | gamevault |
 | `/jellyfin playing` | What is being played on your own Jellyfin server now: who, on which device, progress, and whether it transcodes and why | Administrators (private reply) | jellyfin |
 | `/jellyfin movies` | Looks up a movie on all Jellyfin servers, with watched state; the title has autocomplete | Everyone (private reply) | jellyfin |
 | `/container` | Lists, inspects and controls Docker containers through Portainer: `list`, `info`, `logs`, `start`, `stop`, `restart`, `kill`, `remove` | Only the users in `PORTAINER_ALLOWED_USER_IDS` | containers |
@@ -525,6 +528,7 @@ state changes.
 | Maintenance | Posts the end of maintenance mode when its time runs out | 60 s |
 | Uptime | Public services answering, TLS certificates expiring | 5 min |
 | Minecraft | Players joining and leaving (optional), watched servers down | 60 s |
+| GameVault | New games added to the library | 10 min |
 | Torrent | Completed downloads | 10 s |
 | Torrent health | Stalled, errored, stopped and resumed torrents | 10 s |
 | VPN | qBittorrent using the home address, or reporting no connection | 2 min |
@@ -938,6 +942,55 @@ MINECRAFT_WATCH=
 The address must be reachable from inside the bot's container: the
 host's address and the published port of each itzg/minecraft-server
 container, or the container name when they share a Docker network.
+
+### GameVault
+
+[GameVault](https://gamevau.lt) is a self-hosted library for DRM-free
+games. The module reads it through GameVault's REST API with the API
+key of one GameVault user, sent as `X-Api-Key`. On the GameVault server
+set `AUTH_API_KEY_ENABLED=true`, create a user for the bot (the Guest
+role is enough to read; `/gamevault reindex` needs an Administrator) and
+copy the key from that user's profile.
+
+```text
+GAMEVAULT_URL=http://gamevault-backend:8080
+GAMEVAULT_API_KEY=
+GAMEVAULT_INTERVAL=600
+GAMEVAULT_NEW_GAMES_ALERT=true
+```
+
+The address must be reachable from inside the bot's container: the
+container name when both share a Docker network, otherwise the host's
+address and the published port. The bot does not touch GameVault's
+files; everything goes through the API.
+
+- `/gamevault status` shows whether the server reports healthy, its
+  version and how many games it holds.
+- `/gamevault search <text>` lists up to ten games whose title matches,
+  with version, size and when they were added. GameVault also searches
+  descriptions and file paths, so games whose title contains the text
+  come first.
+- `/gamevault recent` lists the ten games added last.
+- `/gamevault reindex` (administrators in Discord, and the key's user must
+  be an administrator in GameVault) makes the server read its games
+  folder again and waits for it to finish, up to five minutes. It then
+  says how many games the library holds and how many that is more or
+  less than before.
+
+The monitor looks every `GAMEVAULT_INTERVAL` seconds (default ten
+minutes, at least one) at the newest 100 games and posts "New Games in
+GameVault" with their titles, versions and sizes when any is newer than
+the newest it has seen. The first check only remembers where the
+library stands, so an existing library gives no alert, and a server that
+does not answer is skipped quietly. The alert is an info message, so
+quiet hours hold it. `GAMEVAULT_NEW_GAMES_ALERT=false` turns it off. A
+new version file of a game GameVault already has is not announced.
+
+The bot checks the server and the key at startup and reports a refused
+key or an unreachable server once in the alert channel. The fields it
+reads (title, version, size and creation time) are the ones GameVault 17
+returns at the top level of every game, so the commands do not depend on
+its per-version data.
 
 ### Backup
 

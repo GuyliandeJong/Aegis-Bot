@@ -1,4 +1,4 @@
-"""The host side of /bot update with stubbed git, docker and curl: settings only from the root-owned file (never the project's .env, never executed), the container's mounts checked before every update (writable project, ancestors, the Docker socket, privileged), branch allowlist, cooldown, request files that are symlinks, FIFOs or too large, branch names that are attacks, ignored and failed requests, webhook embeds that stay valid JSON whatever a git error contains, the branches line, and the installer copying a root-owned script and refusing to switch on with unsafe mounts."""
+"""The host side of /bot update with stubbed git, docker and curl: settings only from the root-owned file (never the project's .env, never executed), the container's mounts checked before every update (writable project, ancestors, the Docker socket, privileged), branch allowlist, cooldown, request files that are symlinks, FIFOs or too large, branch names that are attacks, ignored and failed requests, webhook embeds that stay valid JSON whatever a git error contains, the branches line, one message that is edited, the overview of earlier updates, and the installer copying a root-owned script and refusing to switch on with unsafe mounts."""
 import fcntl
 import logging
 import json
@@ -60,12 +60,20 @@ esac
 exit 0
 ''',
     "curl": r'''#!/bin/bash
-url=""
+url=""; method=POST; body=""; code=0
 while [ $# -gt 0 ]; do
-  case "$1" in -d) shift; echo "BODY $1" >> "$HOOKS" ;; https://*) url="$1" ;; esac
+  case "$1" in -X) shift; method="$1" ;; -d) shift; body="$1" ;; -w) shift; code=1 ;; https://*) url="$1" ;; esac
   shift
 done
+[ -n "$body" ] && echo "BODY $body" >> "$HOOKS"
 echo "URL $url" >> "$HOOKS"
+echo "METHOD $method" >> "$HOOKS"
+[ "$code" = 1 ] && { printf '%s' "${PATCH_CODE:-200}"; exit 0; }
+case "$url" in
+  *wait=true*)
+    n=$(( $(cat "$WORK/messages" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$WORK/messages"
+    echo "{\"type\":0,\"content\":\"\",\"mentions\":[],\"embeds\":[],\"timestamp\":\"x\",\"flags\":0,\"components\":[],\"id\":\"9000000$n\",\"channel_id\":\"555\",\"author\":{\"bot\":true,\"id\":\"777\"},\"pinned\":false}" ;;
+esac
 exit 0
 ''',
 }
@@ -125,13 +133,16 @@ def embeds(hooks):
 
 def flat(embed):
     # One line per message; the elapsed seconds depend on the clock, so they are always 0.
-    text = embed["title"] + " | " + embed["description"].replace("\n", " / ")
+    # The overview of earlier updates under every message is checked on its own.
+    text = embed["title"] + " | " + embed["description"].split("\n\n\U0001F558")[0].replace("\n", " / ")
     return re.sub(r"Ready after \d+s", "Ready after 0s", text)
 
 
 def messages(hooks): return [flat(e) for e in embeds(hooks)]
 def reason(hooks): return embeds(hooks)[-1]["description"].split("\n")[1].rstrip(".")
-def urls(hooks): return sorted({h[4:] for h in hooks if h.startswith("URL")})
+def urls(hooks): return sorted({re.sub(r"/messages/\d+", "", h[4:].replace("&wait=true", "").replace("?wait=true", "")) for h in hooks if h.startswith("URL")})
+def methods(hooks): return [h[7:] for h in hooks if h.startswith("METHOD")]
+def targets(hooks): return [re.sub(r"/messages/\d+", "/messages/ID", h[4:]).replace(HOOK_URL, "HOOK") for h in hooks if h.startswith("URL")]
 def git_calls(calls): return [c for c in calls if c.startswith("git ") and "fetch" in c or c.startswith("git -c core.hooksPath=/dev/null -c core.fsmonitor=false")]
 def started(calls): return any(c.startswith("git") for c in calls) or any(c.startswith("docker compose") for c in calls)
 
@@ -332,6 +343,50 @@ def main():
     p = P(); p.request(id="1700000911-branches1")
     result, calls, hooks = p.run()
     print("  none found on origin:", [l for l in embeds(hooks)[-1]["description"].split("\n") if l.startswith("On origin")][0])
+
+    print("\n== one message that is edited ==")
+    (WORK / "messages").unlink(missing_ok=True)
+    p = P(cooldown="0"); p.request(id="1700001000-single000")
+    result, calls, hooks = p.run()
+    print("  the first update: methods", methods(hooks), "| targets", targets(hooks))
+    p.request(id="1700001001-single001"); result, calls, hooks = p.run()
+    print("  the next update: methods", methods(hooks), "| targets", targets(hooks), "| messages created in all:", (WORK / "messages").read_text().strip())
+    stored = (p.state / "aegis-bot" / "update_message").read_text().strip()
+    print("  the id is kept in the state folder:", stored.isdigit())
+    p.request(id="1700001002-single002"); result, calls, hooks = p.run(PATCH_CODE="404")
+    print("  the message was deleted: methods", methods(hooks), "| a new one is kept:", (p.state / "aegis-bot" / "update_message").read_text().strip() != stored)
+    stored = (p.state / "aegis-bot" / "update_message").read_text().strip()
+    p.request(id="1700001003-single003"); result, calls, hooks = p.run(PATCH_CODE="500")
+    print("  Discord fails: methods", methods(hooks), "| no second message:", (WORK / "messages").read_text().strip(), "| id kept:", (p.state / "aegis-bot" / "update_message").read_text().strip() == stored)
+    p = P(cooldown="0", webhook=HOOK_URL + "?thread_id=99"); p.request(id="1700001004-thread000")
+    result, calls, hooks = p.run()
+    print("  a thread webhook keeps its thread_id when posting:", [t for t in targets(hooks) if "wait" in t])
+    p.request(id="1700001005-thread001"); result, calls, hooks = p.run()
+    print("  a thread webhook keeps its thread_id when editing:", targets(hooks))
+    p = P(webhook=""); p.request(id="1700001006-nohook000"); p.run()
+    print("  without a webhook no message is kept:", not (p.state / "aegis-bot" / "update_message").exists())
+
+    print("\n== the overview under the message ==")
+    p = P(cooldown="0")
+    first = embeds(p.run()[2])
+    for n in range(7):
+        p.request(id=f"17000020{n:02d}-history{n:02d}", branch="main")
+        result, calls, hooks = p.run(BEFORE="abc1234", AFTER="abc1234" if n % 2 else "def5678")
+    p.request(id="1700002050-history50"); result, calls, hooks = p.run(FAIL="fetch", EVIL='x"y\\z`w \u00e9 \U0001F642 <@1> "}]}')
+    p.request(id="1700002051-history51", branch="zzz/not-listed")
+    result, calls, hooks = p.run()
+    p.request(id="1700002052-history52"); result, calls, hooks = p.run()
+    overview = embeds(hooks)[0]["description"].split("\n\n\U0001F558 **Recent updates**\n")[1].split("\n")
+    print("  five lines, newest first:", len(overview), "|", [re.sub(r"<t:\d+:R>", "<t:T:R>", l) for l in overview])
+    print("  every line has a relative time:", all(re.search(r"<t:\d{10}:R>$", l) for l in overview))
+    p2 = P(cooldown="0"); p2.request(id="1700002100-fresh0000"); result, calls, hooks = p2.run()
+    print("  the first message has no overview yet:", "Recent updates" not in embeds(hooks)[0]["description"], "| the finished one does not list itself:", "Recent updates" not in embeds(hooks)[-1]["description"])
+    p2.request(id="1700002101-fresh0001"); result, calls, hooks = p2.run(FAIL="fetch", EVIL='x"y\\z`w \u00e9 \U0001F642 <@1> "}], "content": "pwned')
+    hist = (p2.state / "aegis-bot" / "update_history").read_text().splitlines()
+    print("  lines in the history file:", len(hist), "| fields:", [len(l.split("|")) for l in hist])
+    p2.request(id="1700002102-fresh0002"); result, calls, hooks = p2.run()
+    text = embeds(hooks)[0]["description"].split("Recent updates**\n")[1]
+    print("  a hostile git error cannot add anything to the overview:", re.sub(r"<t:\d+:R>", "<t:T:R>", text.replace("\n", " / ")))
 
     print("\n== no webhook set ==")
     p = P(webhook=""); p.request(id="1700000901-nohook000")

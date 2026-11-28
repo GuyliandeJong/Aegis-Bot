@@ -111,14 +111,71 @@ clean() {
 
 code() { printf '`%s`' "$(clean "$1" 100)"; }
 
+MESSAGE_ID="$STATE_DIR/update_message"
+HISTORY="$STATE_DIR/update_history"
+
+record() {
+    # record EMOJI BRANCH DETAIL: one line in the history shown under the
+    # next message. Only the last 20 are kept.
+    printf '%s|%s|%s|%s\n' "$(date +%s)" "$1" \
+        "$(clean "$2" 100 | tr -d '|\n')" "$(clean "$3" 120 | tr -d '|\n')" >> "$HISTORY"
+    tail -n 20 "$HISTORY" > "$HISTORY.tmp" && mv -f "$HISTORY.tmp" "$HISTORY"
+}
+
+recent() {
+    # The last five updates, newest first, as a section for the message.
+    [ -s "$HISTORY" ] || return 0
+
+    local epoch emoji branch detail lines=""
+
+    while IFS='|' read -r epoch emoji branch detail; do
+        [[ "$epoch" =~ ^[0-9]{9,12}$ ]] || continue
+
+        case "$emoji" in
+            "✅"|"❌"|"⚠️") ;;
+            *) continue ;;
+        esac
+
+        lines="$lines
+$emoji $(code "$branch") $(clean "$detail" 120) · <t:$epoch:R>"
+    done < <(tail -n 5 "$HISTORY" | tac)
+
+    [ -n "$lines" ] && printf '\n\n🕘 **Recent updates**%s' "$lines"
+    return 0
+}
+
+deliver() {
+    # One message is kept as the overview: it is edited for every event.
+    # A new one is posted when there is none yet or it was deleted.
+    local body="$1" base query id code response
+
+    base="${WEBHOOK%%\?*}"
+    query=""
+    [[ "$WEBHOOK" == *\?* ]] && query="${WEBHOOK#*\?}"
+    id="$(cat "$MESSAGE_ID" 2>/dev/null)"
+
+    if [[ "$id" =~ ^[0-9]{5,25}$ ]]; then
+        code="$(curl -sS -m 15 -o /dev/null -w '%{http_code}' -X PATCH \
+            -H "Content-Type: application/json" -d "$body" \
+            "$base/messages/$id${query:+?$query}" 2>/dev/null)"
+
+        [ "$code" = 404 ] || return 0
+    fi
+
+    response="$(curl -sS -m 15 -H "Content-Type: application/json" -d "$body" \
+        "$base?${query:+$query&}wait=true" 2>/dev/null)" || return 0
+    id="$(printf '%s' "$response" | sed -n 's/.*"id": *"\([0-9]*\)", *"channel_id".*/\1/p' | head -n 1)"
+
+    [[ "$id" =~ ^[0-9]{5,25}$ ]] && echo "$id" > "$MESSAGE_ID"
+    return 0
+}
+
 embed() {
     # embed COLOUR TITLE DESCRIPTION (the description may span lines)
     [ -n "$WEBHOOK" ] || return 0
     local description
-    description="$(printf '%s' "$3" | sed ':a;N;$!ba;s/\n/\\n/g' | cut -c1-3800)"
-    curl -sS -m 15 -H "Content-Type: application/json" \
-        -d "{\"embeds\": [{\"title\": \"$2\", \"description\": \"$description\", \"color\": $1, \"footer\": {\"text\": \"Aegis-Bot update\"}, \"timestamp\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}], \"allowed_mentions\": {\"parse\": []}}" \
-        "$WEBHOOK" > /dev/null 2>&1
+    description="$(printf '%s%s' "$3" "$(recent)" | sed ':a;N;$!ba;s/\n/\\n/g' | cut -c1-3800)"
+    deliver "{\"embeds\": [{\"title\": \"$2\", \"description\": \"$description\", \"color\": $1, \"footer\": {\"text\": \"Aegis-Bot update\"}, \"timestamp\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}], \"allowed_mentions\": {\"parse\": []}}"
 }
 
 allowed_line() {
@@ -239,6 +296,7 @@ $by_line
 
 🌿 **Branches**
 $(allowed_line)"
+    record "⚠️" "$branch" "refused"
     exit 0
 }
 
@@ -293,6 +351,7 @@ $(clean "$(tail -n 4 "$LOG")" 200)
 
 🌿 **Branches**
 $(allowed_line)"
+    record "❌" "$branch" "$1"
     exit 0
 }
 
@@ -373,6 +432,12 @@ $(allowed_line)
 On origin:${others:- none found}
 
 🏁 **Update finished** — $(code "$branch") is running."
+
+        if [ "$before" = "$after" ]; then
+            record "✅" "$branch" "already up to date, ${took}s"
+        else
+            record "✅" "$branch" "$before to $after in ${took}s"
+        fi
 
         exit 0
     fi

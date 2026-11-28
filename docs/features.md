@@ -1119,6 +1119,15 @@ restart time and the branches when it is done, red with the reason and
 the last log lines when it failed, amber when a request is refused. The
 branches line shows the ones `/bot update` accepts and the ones on origin.
 
+It is one message, not one per update: every event edits the message the
+previous one left, so the channel keeps a single overview. Under the
+current state it lists the last five updates (a tick, a cross or a
+warning, the branch, what happened and how long ago). The id of the
+message is kept in `~/.local/state/aegis-bot/update_message` and the list
+in `update_history`. If the message was deleted, a new one is posted. A
+webhook for a thread (`?thread_id=...`) keeps working. Edits do not ping
+anyone.
+
 **Threat model.** Assume the bot can be taken over. Then whatever the
 container can write must not be able to run code on the host. Three
 things make sure of it:

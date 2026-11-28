@@ -1220,8 +1220,10 @@ its own root-owned list. Run the installer again after changing
 Then set `REMOTE_UPDATE=true` in `.env` and restart the bot.
 
 The command is for the users in `PORTAINER_ALLOWED_USER_IDS` and asks for
-a confirmation. A server with uncommitted changes, or a branch that
-cannot be fast-forwarded, is reported and left alone. The log is
+a confirmation. The "update requested" reply is deleted again after eight
+seconds, before the restart; the result lives in the webhook message. A
+server with uncommitted changes, or a branch that cannot be
+fast-forwarded, is reported and left alone. The log is
 `~/.local/state/aegis-bot/update.log`.
 
 **What it does not do or cover.** It does not rebuild the image (changes

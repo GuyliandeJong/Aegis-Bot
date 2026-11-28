@@ -1184,12 +1184,22 @@ It asks for your sudo password once. `--compose-dir` is DockSTARTer's
 compose folder (the one in your rebuild log, `docker compose
 --project-directory ...`); leave it out to run `docker compose` in the
 project folder. `--branches` lists what `/bot update` may switch to,
-comma separated; every branch you want to test from Discord must be
-listed. The installer also writes that list to `data/update_branches`, and
-the branch field of `/bot update` suggests exactly those names. The bot
-only reads that file to make suggestions; the host script checks its own
-root-owned list. Run the installer again after changing `--branches`.
-`--print` shows the units, `--uninstall` removes everything.
+comma separated. An entry is a branch name or a pattern with `*`, which
+matches any text including `/`: `--branches 'main,feature/*,fix/*'`
+allows `main` and every branch under `feature/` and `fix/`, so a new
+branch needs no reinstall. Every entry must start with a letter or a
+digit, so a bare `*` is refused. Keep the patterns narrow: the bot can
+only ask for a branch that matches, and an update only fast-forwards,
+but any branch on origin that matches can be deployed.
+
+The installer also writes the list to `data/update_branches`. The branch
+field of `/bot update` suggests the plain names in it plus the branches
+on origin that match a pattern, read from the project's own git files
+(the host script refreshes them with every update, so a branch pushed
+since the last update is not suggested yet; typing its name works).
+The bot only reads that file to make suggestions; the host script checks
+its own root-owned list. Run the installer again after changing
+`--branches`. `--print` shows the units, `--uninstall` removes everything.
 Then set `REMOTE_UPDATE=true` in `.env` and restart the bot.
 
 The command is for the users in `PORTAINER_ALLOWED_USER_IDS` and asks for

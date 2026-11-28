@@ -37,6 +37,11 @@ from utils.open_messages import ExpiringView
 
 STEP_TIMEOUT = 120
 
+# The "update requested" reply is removed after this many seconds. The
+# host script needs about ten seconds before it stops the bot, so the
+# message is gone before that; if the bot is already down, it stays.
+REPLY_SECONDS = 8
+
 # Background tasks are kept so they are not collected before they run.
 _tasks: set[asyncio.Task] = set()
 
@@ -135,6 +140,16 @@ class RestartView(OwnerView):
             logger.info("[Bot] Restart request ended: %s", ex)
 
 
+async def _remove_later(interaction: discord.Interaction) -> None:
+    """Delete the reply to a button after REPLY_SECONDS; best effort."""
+    await asyncio.sleep(REPLY_SECONDS)
+
+    try:
+        await interaction.delete_original_response()
+    except Exception as ex:
+        logger.debug("[Bot] Could not remove the update reply: %s", ex)
+
+
 class UpdateView(OwnerView):
     """Update now and Cancel, for the person who ran the command."""
 
@@ -186,6 +201,10 @@ class UpdateView(OwnerView):
             embed=None,
             view=None,
         )
+
+        task = asyncio.create_task(_remove_later(interaction))
+        _tasks.add(task)
+        task.add_done_callback(_tasks.discard)
 
 
 class BotCog(commands.Cog):

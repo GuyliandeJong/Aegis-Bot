@@ -810,6 +810,12 @@ EXPECTED = {
         "time is now: True",
         "activity log: 1",
         "a second request has a new id: True | branch: main",
+        "right after pressing: ['edit'] | text kept for now: True",
+        "a moment later: ['edit', 'deleted'] | tasks left: 0",
+        "the message is already gone -> no error: ['edit'] | tasks left: 0",
+        "Cancel keeps its text: ['edit']",
+        "an error is not removed: ['edit']",
+        'default delay under the ten seconds the host needs: 8 True',
         "-> The update request could not be written: [Errn",
     ],
     "check_update_host.py": [

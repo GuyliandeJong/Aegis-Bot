@@ -34,6 +34,10 @@ class Interaction:
     async def _send(self, content=None, **k): self.log.append(("send", content, k))
     async def _edit(self, **k): self.log.append(("edit", k.get("content"), k))
     async def edit_original_response(self, **k): self.log.append(("original", None, k))
+    async def delete_original_response(self):
+        if getattr(self, "delete_fails", False):
+            raise RuntimeError("Unknown Message")
+        self.log.append(("deleted", None, {}))
 
 
 def request_text(): return US.REQUEST_FILE.read_text() if US.REQUEST_FILE.exists() else None
@@ -204,6 +208,31 @@ async def main():
     await i.log[0][2]["view"].children[0].callback(Interaction())
     again = dict(line.split("=", 1) for line in request_text().strip().splitlines())
     print("  a second request has a new id:", again["id"] != lines["id"], "| branch:", again["branch"])
+
+    print("\n== the reply is removed again ==")
+    default_delay = BC.REPLY_SECONDS
+    BC.REPLY_SECONDS = 0.05
+    i = Interaction(); await cog.update.callback(cog, i, "main")
+    press = Interaction(uid=42); await i.log[0][2]["view"].children[0].callback(press)
+    print("  right after pressing:", [entry[0] for entry in press.log], "| text kept for now:", "requested" in press.log[0][1])
+    await asyncio.sleep(0.3)
+    print("  a moment later:", [entry[0] for entry in press.log], "| tasks left:", len(BC._tasks))
+    i = Interaction(); await cog.update.callback(cog, i, "main")
+    press = Interaction(uid=42); press.delete_fails = True; await i.log[0][2]["view"].children[0].callback(press)
+    await asyncio.sleep(0.3)
+    print("  the message is already gone -> no error:", [entry[0] for entry in press.log], "| tasks left:", len(BC._tasks))
+    i = Interaction(); await cog.update.callback(cog, i, "main")
+    press = Interaction(uid=42); await i.log[0][2]["view"].children[1].callback(press)
+    await asyncio.sleep(0.3)
+    print("  Cancel keeps its text:", [entry[0] for entry in press.log])
+    saved = US.REQUEST_FILE; US.REQUEST_FILE = Path("/proc/forbidden/update_request")
+    i = Interaction(); await cog.update.callback(cog, i, "main")
+    press = Interaction(uid=42); await i.log[0][2]["view"].children[0].callback(press)
+    await asyncio.sleep(0.3)
+    print("  an error is not removed:", [entry[0] for entry in press.log])
+    US.REQUEST_FILE = saved
+    BC.REPLY_SECONDS = default_delay
+    print("  default delay under the ten seconds the host needs:", default_delay, default_delay < 10)
 
     print("\n== the data folder cannot be written ==")
     saved = US.REQUEST_FILE

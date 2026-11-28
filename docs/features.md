@@ -1114,7 +1114,10 @@ watches that file with inotify and starts the update script at once, and
 the script fetches the branch, fast-forwards to it and restarts the
 container with plain `docker compose` as your own user (no `sudo`, no
 password, no `ds`). It posts the start and the result through a Discord
-webhook.
+webhook as embeds: blue when it starts, green with the code change, the
+restart time and the branches when it is done, red with the reason and
+the last log lines when it failed, amber when a request is refused. The
+branches line shows the ones `/bot update` accepts and the ones on origin.
 
 **Threat model.** Assume the bot can be taken over. Then whatever the
 container can write must not be able to run code on the host. Three

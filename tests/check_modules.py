@@ -27,6 +27,7 @@ EVERYTHING = {
     "JELLYFIN_1_URL": "http://jellyfin.test", "JELLYFIN_1_API_KEY": SECRET,
     "BACKUP_PATHS": "/srv", "MINECRAFT_SERVERS": "Test=mc.test", "UPTIME_URLS": "https://example.test", "NUT_HOST": "nut.test",
     "FLUXER_WEBHOOK_URL": "https://fluxer.test/v1/webhooks/1/" + SECRET,
+    "GAMEVAULT_URL": "http://gamevault.test", "GAMEVAULT_API_KEY": SECRET,
 }
 for key in list(os.environ):
     if key in EVERYTHING or key.split("_")[0] in {"JELLYFIN", "DISCORD", "GUILD", "ALERT", "MODULES"}:

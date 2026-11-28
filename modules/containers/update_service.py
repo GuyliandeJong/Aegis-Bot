@@ -51,7 +51,7 @@ GIT_DIR = CONFIG_DIR.parent / ".git"
 GITHUB_API = "https://api.github.com"
 LIVE_TTL = 120
 
-_live: dict = {"names": [], "time": 0.0, "running": False}
+_live: dict = {"names": [], "times": {}, "time": 0.0, "running": False}
 _tasks: set[asyncio.Task] = set()
 
 _GITHUB_URL = re.compile(
@@ -120,8 +120,8 @@ def github_repo() -> tuple[str, str] | None:
     return None
 
 
-async def _fetch_branches(owner: str, repo: str) -> list[str]:
-    """Branch names from the GitHub API (the first 100). Raises on errors."""
+async def _github_get(owner: str, repo: str, path: str, params: dict):
+    """One GET against the GitHub API; raises on anything but HTTP 200."""
     async with aiohttp.ClientSession(
         timeout=aiohttp.ClientTimeout(total=6),
         headers={
@@ -130,13 +130,18 @@ async def _fetch_branches(owner: str, repo: str) -> list[str]:
         },
     ) as session:
         async with session.get(
-            f"{GITHUB_API}/repos/{owner}/{repo}/branches",
-            params={"per_page": "100"},
+            f"{GITHUB_API}/repos/{owner}/{repo}/{path}",
+            params=params,
         ) as response:
             if response.status != 200:
                 raise RuntimeError(f"HTTP {response.status}")
 
-            data = await response.json()
+            return await response.json()
+
+
+async def _fetch_branches(owner: str, repo: str) -> list[str]:
+    """Branch names from the GitHub API (the first 100). Raises on errors."""
+    data = await _github_get(owner, repo, "branches", {"per_page": "100"})
 
     return [
         item["name"]
@@ -145,10 +150,41 @@ async def _fetch_branches(owner: str, repo: str) -> list[str]:
     ]
 
 
+async def _fetch_activity(owner: str, repo: str) -> dict[str, str]:
+    """
+    When each branch last saw activity (a push, a new branch, a merge):
+    the newest of the last 100 events of the repository's activity feed,
+    as {name: ISO time}. Branches older than that feed are missing.
+    """
+    data = await _github_get(owner, repo, "activity", {"per_page": "100"})
+    prefix = "refs/heads/"
+    times: dict[str, str] = {}
+
+    for item in data:
+        if not isinstance(item, dict):
+            continue
+
+        ref = item.get("ref")
+        stamp = item.get("timestamp")
+
+        if (
+            isinstance(ref, str)
+            and ref.startswith(prefix)
+            and isinstance(stamp, str)
+            and item.get("activity_type") != "branch_deletion"
+            and stamp > times.get(ref[len(prefix):], "")
+        ):
+            times[ref[len(prefix):]] = stamp
+
+    return times
+
+
 async def refresh_branches() -> None:
     """
-    Ask GitHub for the branches. A failure keeps the last answer; the
-    time is stored either way, so a failing lookup is not repeated at once.
+    Ask GitHub for the branches and when each last changed. A failure
+    keeps the last answer; the time is stored either way, so a failing
+    lookup is not repeated at once. Without the activity, the branches
+    are still listed, just not ordered by date.
     """
     repo = github_repo()
 
@@ -161,10 +197,17 @@ async def refresh_branches() -> None:
         logger.debug("[update] Branch list from GitHub failed: %s", ex)
         names = None
 
+    try:
+        times = await _fetch_activity(*repo) if names is not None else None
+    except Exception as ex:
+        logger.debug("[update] Branch activity from GitHub failed: %s", ex)
+        times = {}
+
     _live["time"] = time.time()
 
     if names is not None:
         _live["names"] = sorted({n for n in names if valid_branch(n)})
+        _live["times"] = times or {}
 
 
 def refresh_soon() -> None:
@@ -224,17 +267,23 @@ def origin_branches() -> list[str]:
 def allowed_branches() -> list[str]:
     """
     Branches to suggest: the plain names the server lists, then the
-    branches on origin that match one of its patterns.
+    branches on origin that match one of its patterns, newest first.
     """
     patterns = allowed_patterns()
     names = [p for p in patterns if "*" not in p and valid_branch(p)]
     wildcards = [p for p in patterns if "*" in p]
+    matching = [
+        name
+        for name in origin_branches()
+        if name not in names and any(fnmatch.fnmatchcase(name, p) for p in wildcards)
+    ]
 
-    for name in origin_branches():
-        if name not in names and any(fnmatch.fnmatchcase(name, p) for p in wildcards):
-            names.append(name)
+    # Newest activity first; branches without a date follow, by name.
+    times = _live["times"]
+    dated = sorted((n for n in matching if n in times), key=lambda n: times[n], reverse=True)
+    undated = sorted(n for n in matching if n not in times)
 
-    return names
+    return names + dated + undated
 
 
 def write_request(branch: str, user_id: int) -> str:

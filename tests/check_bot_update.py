@@ -122,7 +122,14 @@ async def main():
         if answer["fail"]:
             raise RuntimeError("HTTP 403")
         return answer["names"]
+    async def fake_activity(owner, repo):
+        if answer["fail_activity"]:
+            raise RuntimeError("HTTP 403")
+        return answer["times"]
+    answer.update(times={}, fail_activity=False)
+    ORIGINAL_ACTIVITY = US._fetch_activity
     US._fetch_branches = fake_fetch
+    US._fetch_activity = fake_activity
     US._live.update(names=[], time=0.0, running=False)
     async def settle():
         for _ in range(5):
@@ -139,7 +146,36 @@ async def main():
     await suggest(); await settle()
     print("  a failed lookup keeps the last answer:", US.origin_branches(), "| lookups:", len(calls), "| retried at once:", (await suggest(), await settle(), len(calls))[2] != 2)
     answer["fail"] = False
-    US._live.update(names=[], time=0.0, running=False)
+
+    print("\n== newest branches first ==")
+    async def get(owner, repo, path, params):
+        return [
+            {"ref": "refs/heads/feature/a", "timestamp": "2026-11-20T10:00:00Z", "activity_type": "push"},
+            {"ref": "refs/heads/feature/a", "timestamp": "2026-11-28T21:15:47Z", "activity_type": "branch_creation"},
+            {"ref": "refs/heads/feature/a", "timestamp": "2026-11-25T08:00:00Z", "activity_type": "force_push"},
+            {"ref": "refs/heads/feature/gone", "timestamp": "2026-11-29T08:00:00Z", "activity_type": "branch_deletion"},
+            {"ref": "refs/tags/v1", "timestamp": "2026-11-29T09:00:00Z", "activity_type": "push"},
+            {"ref": "refs/heads/fix/b", "timestamp": "2026-11-27T12:00:00Z", "activity_type": "push"},
+            {"ref": "refs/heads/fix/c", "activity_type": "push"}, "junk", {"timestamp": "2026-11-29T00:00:00Z"},
+        ]
+    saved_get = US._github_get
+    US._github_get = get
+    print("  newest activity per branch, deletions and tags ignored:", await ORIGINAL_ACTIVITY("o", "r"))
+    US._github_get = saved_get
+    answer["names"] = ["main", "feature/old", "feature/live", "feature/none", "fix/other", "docs/x"]
+    answer["times"] = {"feature/live": "2026-11-28T21:15:47Z", "feature/old": "2026-11-20T10:00:00Z", "fix/other": "2026-11-30T07:00:00Z", "docs/x": "2026-12-01T00:00:00Z"}
+    US.BRANCHES_FILE.write_text("main\nfeature/*\nfix/*\n")
+    US._live.update(names=[], times={}, time=0.0, running=False)
+    await suggest(); await settle()
+    print("  main first, then by date, then the undated by name:", await suggest())
+    answer["fail_activity"] = True
+    US._live["time"] = 0.0
+    await suggest(); await settle()
+    print("  without the dates they are listed by name:", await suggest())
+    answer["fail_activity"] = False
+    answer["times"] = {}
+
+    US._live.update(names=[], times={}, time=0.0, running=False)
     US.GIT_DIR.joinpath("config").unlink()
     print("  no github.com origin: nothing asked:", await suggest(), "| lookups:", len(calls))
     US.BRANCHES_FILE.unlink()

@@ -19,13 +19,17 @@ reads it is a root-owned copy with root-owned settings, and refuses to
 run while the container could write to the project folder.
 """
 
+import asyncio
 import fnmatch
 import os
 import re
 import secrets
 import time
 
+import aiohttp
+
 from config.paths import CONFIG_DIR, DATA_DIR
+from utils.logger import logger
 
 
 REQUEST_FILE = DATA_DIR / "update_request"
@@ -39,6 +43,21 @@ BRANCHES_FILE = DATA_DIR / "update_branches"
 # The project's own repository, read only to see which branches exist on
 # origin (the host script refreshes them with every update).
 GIT_DIR = CONFIG_DIR.parent / ".git"
+
+# The branches on GitHub, asked from its public API (no key, nothing
+# about the server is sent) so a branch pushed a minute ago is suggested
+# without a fetch on the server. The answer is kept for LIVE_TTL seconds
+# and refreshed in the background: Discord gives autocomplete 3 seconds.
+GITHUB_API = "https://api.github.com"
+LIVE_TTL = 120
+
+_live: dict = {"names": [], "time": 0.0, "running": False}
+_tasks: set[asyncio.Task] = set()
+
+_GITHUB_URL = re.compile(
+    r"^(?:https://(?:[^@/]+@)?github\.com/|git@github\.com:|ssh://git@github\.com/)"
+    r"([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$"
+)
 
 # The same rule as scripts/update_host.sh: a plain git branch name.
 _BRANCH = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$")
@@ -78,8 +97,105 @@ def allowed_patterns() -> list[str]:
     return patterns
 
 
+def github_repo() -> tuple[str, str] | None:
+    """(owner, name) of origin when it is on github.com, else None."""
+    try:
+        lines = (GIT_DIR / "config").read_text(errors="ignore").splitlines()
+    except OSError:
+        return None
+
+    in_origin = False
+
+    for line in lines:
+        line = line.strip()
+
+        if line.startswith("["):
+            in_origin = line.replace(" ", "") == '[remote"origin"]'
+        elif in_origin and line.startswith("url"):
+            match = _GITHUB_URL.match(line.partition("=")[2].strip())
+
+            if match:
+                return match.group(1), match.group(2)
+
+    return None
+
+
+async def _fetch_branches(owner: str, repo: str) -> list[str]:
+    """Branch names from the GitHub API (the first 100). Raises on errors."""
+    async with aiohttp.ClientSession(
+        timeout=aiohttp.ClientTimeout(total=6),
+        headers={
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "aegis-bot",
+        },
+    ) as session:
+        async with session.get(
+            f"{GITHUB_API}/repos/{owner}/{repo}/branches",
+            params={"per_page": "100"},
+        ) as response:
+            if response.status != 200:
+                raise RuntimeError(f"HTTP {response.status}")
+
+            data = await response.json()
+
+    return [
+        item["name"]
+        for item in data
+        if isinstance(item, dict) and isinstance(item.get("name"), str)
+    ]
+
+
+async def refresh_branches() -> None:
+    """
+    Ask GitHub for the branches. A failure keeps the last answer; the
+    time is stored either way, so a failing lookup is not repeated at once.
+    """
+    repo = github_repo()
+
+    if repo is None:
+        return
+
+    try:
+        names = await _fetch_branches(*repo)
+    except Exception as ex:
+        logger.debug("[update] Branch list from GitHub failed: %s", ex)
+        names = None
+
+    _live["time"] = time.time()
+
+    if names is not None:
+        _live["names"] = sorted({n for n in names if valid_branch(n)})
+
+
+def refresh_soon() -> None:
+    """Start a refresh in the background when the last one is old."""
+    if _live["running"] or time.time() - _live["time"] < LIVE_TTL:
+        return
+
+    if github_repo() is None:
+        return
+
+    async def run() -> None:
+        _live["running"] = True
+
+        try:
+            await refresh_branches()
+        finally:
+            _live["running"] = False
+
+    task = asyncio.create_task(run())
+    _tasks.add(task)
+    task.add_done_callback(_tasks.discard)
+
+
 def origin_branches() -> list[str]:
-    """Branch names the repository knows on origin, from its own files."""
+    """
+    Branch names on origin: GitHub's answer when there is one, else the
+    repository's own files (refreshed with every update).
+    """
+    if _live["names"]:
+        return list(_live["names"])
+
     prefix = "refs/remotes/origin/"
     names: set[str] = set()
     folder = GIT_DIR / prefix

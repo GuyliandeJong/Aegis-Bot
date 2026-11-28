@@ -104,6 +104,46 @@ async def main():
     print("  no repository files:", await suggest())
     US.BRANCHES_FILE.unlink()
 
+    print("\n== the branches from GitHub ==")
+    def origin_url(url, section="origin"):
+        US.GIT_DIR.mkdir(parents=True, exist_ok=True)
+        (US.GIT_DIR / "config").write_text(f'[core]\n\trepositoryformatversion = 0\n[remote "{section}"]\n\turl = {url}\n\tfetch = +refs/heads/*:refs/remotes/{section}/*\n')
+        return US.github_repo()
+    for url in ("https://github.com/someone/Some-Repo", "https://github.com/someone/Some-Repo.git", "https://token123@github.com/someone/Some-Repo.git",
+                "git@github.com:someone/Some-Repo.git", "ssh://git@github.com/someone/Some-Repo", "https://gitlab.example/someone/Some-Repo.git", "https://github.com/someone"):
+        print(f"  {url.replace('token123', 'TOKEN'):50} -> {origin_url(url)}")
+    print("  only another remote ->", origin_url("https://github.com/someone/Some-Repo", section="upstream"))
+    origin_url("https://github.com/someone/Some-Repo.git")
+
+    calls = []
+    answer = {"names": ["main", "feature/live", "bad name", "-x", "feature/live", "fix/other"], "fail": False}
+    async def fake_fetch(owner, repo):
+        calls.append((owner, repo))
+        if answer["fail"]:
+            raise RuntimeError("HTTP 403")
+        return answer["names"]
+    US._fetch_branches = fake_fetch
+    US._live.update(names=[], time=0.0, running=False)
+    async def settle():
+        for _ in range(5):
+            await asyncio.sleep(0)
+    US.BRANCHES_FILE.write_text("main\nfeature/*\n")
+    print("  first suggestion comes from the local files, not waiting for GitHub:", await suggest(), "| lookups started:", len(calls) + 0)
+    await settle()
+    print("  asked:", calls, "| kept:", US.origin_branches())
+    print("  next suggestion has the new branch:", await suggest())
+    await suggest(); await suggest(); await settle()
+    print("  not asked again within the time limit: lookups:", len(calls))
+    US._live["time"] = 0.0
+    answer["fail"] = True
+    await suggest(); await settle()
+    print("  a failed lookup keeps the last answer:", US.origin_branches(), "| lookups:", len(calls), "| retried at once:", (await suggest(), await settle(), len(calls))[2] != 2)
+    answer["fail"] = False
+    US._live.update(names=[], time=0.0, running=False)
+    US.GIT_DIR.joinpath("config").unlink()
+    print("  no github.com origin: nothing asked:", await suggest(), "| lookups:", len(calls))
+    US.BRANCHES_FILE.unlink()
+
     print("\n== the confirmation ==")
     i = Interaction(); await cog.update.callback(cog, i, " fix/temperature-alert-layout ")
     k = i.log[0][2]

@@ -1194,9 +1194,13 @@ but any branch on origin that matches can be deployed.
 
 The installer also writes the list to `data/update_branches`. The branch
 field of `/bot update` suggests the plain names in it plus the branches
-on origin that match a pattern, read from the project's own git files
-(the host script refreshes them with every update, so a branch pushed
-since the last update is not suggested yet; typing its name works).
+on origin that match a pattern. For a repository on github.com the bot
+asks GitHub's public API for the branches (no key; only the repository
+name is sent), keeps the answer for two minutes and refreshes it in the
+background, so a branch pushed a minute ago shows up without a fetch on
+the server. Without GitHub, or when the lookup fails, it falls back to
+the project's own git files, which the host script refreshes with every
+update. Typing a branch name always works.
 The bot only reads that file to make suggestions; the host script checks
 its own root-owned list. Run the installer again after changing
 `--branches`. `--print` shows the units, `--uninstall` removes everything.

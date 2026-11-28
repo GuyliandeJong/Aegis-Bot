@@ -1185,7 +1185,11 @@ compose folder (the one in your rebuild log, `docker compose
 --project-directory ...`); leave it out to run `docker compose` in the
 project folder. `--branches` lists what `/bot update` may switch to,
 comma separated; every branch you want to test from Discord must be
-listed. `--print` shows the units, `--uninstall` removes everything.
+listed. The installer also writes that list to `data/update_branches`, and
+the branch field of `/bot update` suggests exactly those names. The bot
+only reads that file to make suggestions; the host script checks its own
+root-owned list. Run the installer again after changing `--branches`.
+`--print` shows the units, `--uninstall` removes everything.
 Then set `REMOTE_UPDATE=true` in `.env` and restart the bot.
 
 The command is for the users in `PORTAINER_ALLOWED_USER_IDS` and asks for

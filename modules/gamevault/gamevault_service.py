@@ -168,6 +168,44 @@ class GameVaultService:
 
         return games, total
 
+    async def library(self) -> list[dict]:
+        """Every game as the server returns it (up to 5000)."""
+        data = await self._request("GET", "/games", {"limit": "5000"})
+
+        if not isinstance(data, dict) or not isinstance(data.get("data"), list):
+            raise GameVaultError("GameVault gave an unexpected answer.")
+
+        return [game for game in data["data"] if isinstance(game, dict)]
+
+    async def progresses(self) -> list[dict]:
+        """
+        Everyone's play states as {"user": name, "game_id": id,
+        "state": "PLAYING"} (GameVault: UNPLAYED, INFINITE, PLAYING,
+        COMPLETED, ABORTED_TEMPORARY, ABORTED_PERMANENT).
+        """
+        data = await self._request("GET", "/progresses", {"limit": "5000"})
+
+        if not isinstance(data, dict) or not isinstance(data.get("data"), list):
+            raise GameVaultError("GameVault gave an unexpected answer.")
+
+        rows = []
+
+        for progress in data["data"]:
+            if not isinstance(progress, dict):
+                continue
+
+            user = progress.get("user") if isinstance(progress.get("user"), dict) else {}
+            game = progress.get("game") if isinstance(progress.get("game"), dict) else {}
+            rows.append(
+                {
+                    "user": str(user.get("username") or ""),
+                    "game_id": game.get("id"),
+                    "state": str(progress.get("state") or ""),
+                }
+            )
+
+        return rows
+
     async def count(self) -> int:
         """How many games the library holds."""
         _, total = await self._games({"limit": "1"})

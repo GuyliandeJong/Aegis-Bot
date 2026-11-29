@@ -1,0 +1,259 @@
+"""GameVault update tracking with fake services: versions and builds in names, the placeholder, what counts as newer, the library grouped by game, the baseline, which games are followed (play states, pins, mutes), the Jackett check (matching, nobody seeding, failures), the weekly monitor (off by default, once a week, each release once, buttons, auto-download only when sure) and the /gamevault track, untrack, tracking and updates commands."""
+import asyncio
+import logging
+import os
+import sys
+import tempfile
+import types
+from datetime import datetime, timezone
+from pathlib import Path
+
+logging.basicConfig(level=logging.CRITICAL, format="%(levelname)s %(name)s: %(message)s")
+m = types.ModuleType("utils.logger"); m.logger = logging.getLogger("aegis"); sys.modules["utils.logger"] = m
+c = types.ModuleType("config.settings"); c.settings = types.SimpleNamespace(ALERT_CHANNEL_ID=10, DISCORD_USER_ID="42"); sys.modules["config.settings"] = c
+for name in [k for k in os.environ if k.startswith(("GAMEVAULT_", "JACKETT_", "PC_GAMES"))]:
+    del os.environ[name]  # the container's real .env must not change the defaults
+os.environ.update(GAMEVAULT_URL="http://gamevault.example.test", GAMEVAULT_API_KEY="k", JACKETT_URL="http://jackett.example.test", JACKETT_API_KEY="k")
+
+from modules.gamevault import tracking, update_engine, update_monitor as UM, versions as V
+import modules.gamevault.commands.gamevault as GCmd
+import isolate  # state files go to a temporary folder
+
+tracking.STATE_FILE = isolate.DATA / "gamevault_tracking.json"
+update_engine.PAUSE = 0
+WORK = Path(tempfile.mkdtemp(prefix="gv-updates-", dir=str(isolate.DATA)))
+
+
+def day(text): return datetime.fromisoformat(text).replace(tzinfo=timezone.utc)
+def rfc(text): return day(text).strftime("%a, %d %b %Y %H:%M:%S +0000")
+
+
+def release(title, date="2026-11-28", seeders=5, uploader="someone", size=10 * 1024 ** 3, info_hash=None):
+    return {"title": title, "publish_date": rfc(date), "seeders": seeders, "uploader": uploader, "size": size,
+            "info_hash": info_hash if info_hash is not None else f"hash-{title}", "magnet": f"magnet:?xt={title}", "source_url": f"http://x.example.test/{title}"}
+
+
+def game(number, title, path, added="2026-11-24", metadata_title=None):
+    item = {"id": number, "title": title, "created_at": added + "T10:00:00.000Z", "file_path": path}
+    if metadata_title:
+        item["metadata"] = {"title": metadata_title}
+    return item
+
+
+GAMES = [
+    game(1, "Final Fantasy XVI", "/files/Final Fantasy XVI (v1.0.0).zip", metadata_title="Final Fantasy XVI"),
+    game(2, "setup moonstone island", "/files/Moonstone_Island_1.5.2194.8_(81108)_win_gog/setup_moonstone_island_1.5.2194.8_(64bit)_(81108).exe"),
+    game(3, "setup moonstone island dlc", "/files/Moonstone_Island_1.5.2194.8_(81108)_win_gog/setup_moonstone_island_dlc_1.5.2194.8_(64bit)_(81108).exe"),
+    game(4, "Scritchy Scratchy", "/files/Scritchy Scratchy (v1.0.18d).zip"),
+    game(5, "Hades II", "/files/Hades II (v1.0.0).zip"),
+    game(6, "Stoneshard", "/files/Stoneshard (v0.9.1).zip"),
+]
+PROGRESS = [{"user": "alex", "game_id": 1, "state": "PLAYING"}, {"user": "alex", "game_id": 4, "state": "COMPLETED"}, {"user": "alex", "game_id": 2, "state": "INFINITE"},
+            {"user": "sam", "game_id": 5, "state": "PLAYING"}, {"user": "alex", "game_id": 5, "state": "UNPLAYED"}]
+RELEASES = {
+    "Final Fantasy XVI": [release("Final.Fantasy.XVI.Complete.Edition.v1.2.0-InsaneRamZes"), release("Final.Fantasy.XVI.v1.0.0-Group"), release("Final Fantasy XV Windows Edition", seeders=99), release("Final.Fantasy.XVI.v1.3.0-Dead", seeders=0)],
+    "Moonstone Island": [release("Moonstone Island Build 99999 [GOG]", seeders=3), release("Moonstone Island v1.4.0-Group")],
+    "Hades II": [release("Hades II v1.1.0-Group", date="2026-11-20")],
+    "Stoneshard": [release("Stoneshard v0.9.1-Group"), release("Stoneshard v0.10.0-Group", date="2026-11-25")],
+}
+TORRENTS = [{"name": "Final.Fantasy.XVI.Complete.Edition-InsaneRamZes", "added_on": day("2026-11-01").timestamp(), "hash": "oldhash"}]
+
+
+class FakeGV:
+    configured = True
+    async def library(self): return GAMES
+    async def progresses(self): return PROGRESS
+
+
+class FakeJackett:
+    searched = []
+    fail = False
+    async def search(self, query):
+        FakeJackett.searched.append(query)
+        if FakeJackett.fail:
+            raise RuntimeError("down")
+        return RELEASES.get(query, []), {}
+    async def close(self): pass
+
+
+class FakeQbt:
+    added = []
+    fail = False
+    async def get_torrents(self): return TORRENTS
+    async def add_torrent(self, magnet_url, category):
+        if FakeQbt.fail:
+            raise RuntimeError("no")
+        FakeQbt.added.append((magnet_url, category)); return f"newhash{len(FakeQbt.added)}"
+    async def close(self): pass
+
+
+UM.GameVaultService = FakeGV; UM.JackettService = FakeJackett; UM.QBittorrentService = FakeQbt
+GCmd.GameVaultService = FakeGV
+UM.remember = lambda torrent_hash, user_id: REMEMBERED.append((torrent_hash, user_id))
+REMEMBERED = []
+
+
+class Notes:
+    def __init__(self): self.sent = []; self.bot = types.SimpleNamespace(get_cog=lambda name: SEARCHES)
+    async def info(self, title, description="", **k): self.sent.append((title, description, k)); return types.SimpleNamespace(id=1)
+
+
+class Searches:
+    def __init__(self): self.calls = []
+    async def _search(self, interaction, query, category): self.calls.append((query, category))
+
+
+SEARCHES = Searches()
+
+
+class Interaction:
+    def __init__(self, admin=True, values=None):
+        self.user = types.SimpleNamespace(id=1, display_name="t", display_avatar=types.SimpleNamespace(url="https://cdn.example.test/a.png"), guild_permissions=types.SimpleNamespace(administrator=admin))
+        self.data = {"values": values or []}
+        self.log = []
+        self.response = types.SimpleNamespace(defer=self._defer, send_message=self._send)
+        self.followup = types.SimpleNamespace(send=self._follow)
+    async def _defer(self, **k): self.log.append(("defer",))
+    async def _send(self, content=None, **k): self.log.append(("send", content))
+    async def _follow(self, content=None, **k): self.log.append(("follow", content, k.get("embed"), k.get("view")))
+    async def original_response(self): return types.SimpleNamespace(id=7)
+
+
+def text(embed): return embed.description.replace("\n", " / ")
+def titles_of(checks): return [(c.title, [(x.confidence, x.label()) for x in c.candidates]) for c in checks]
+
+
+async def main():
+    print("== versions in names ==")
+    for name in ("Game.Name.v1.2.3-Group", "Game Name (v1.04) [FitGirl Repack]", "Hades II Build 20598772-RUNE", "Slime_Rancher_1.4.4-win-hotfix_(85605)_win_gog", "Game 2025 Deluxe", "setup_moonstone_island_1.5.2194.8_(64bit)_(81108).exe"):
+        print(f"  {name:56} -> {V.versions_in(name)}")
+    print("  have, placeholder only:", V.have_version(["Final Fantasy XVI (v1.0.0).zip"]))
+    print("  have, the torrent name has a real version:", V.have_version(["Final Fantasy XVI (v1.0.0).zip", "Final.Fantasy.XVI.v1.0.2-Group"]))
+    print("  have, a GOG installer:", V.have_version(["setup_x_1.5.2194.8_(64bit)_(81108).exe"]).describe(), "| a build:", V.have_version(["Hades II Build 20598772"]).describe(), "| nothing:", V.have_version(["Plain"]).describe())
+
+    print("\n== what counts as newer ==")
+    base = day("2026-11-20")
+    results = [release("Game v1.2.0-G", seeders=5), release("Game v1.0.0-G"), release("Game Build 123", date="2026-11-29", seeders=9), release("Game Deluxe"), release("Game v1.5.0-G", date="2026-10-01")]
+    for have in (V.Have("version", (1, 0, 0)), V.Have("placeholder", None), V.Have("build", (100,)), V.Have("none", None)):
+        print(f"  you have {have.describe():20} -> {[(c.confidence, c.label()) for c in V.assess(have, base, results)]}")
+    print("  no baseline date, only comparable versions count:", [(c.confidence, c.label()) for c in V.assess(V.Have("none", None), None, results)])
+    print("  best first, then seeders:", [(c.label(), c.result["seeders"]) for c in V.assess(V.Have("version", (1, 0)), base, [release("G v1.2.0-A", seeders=1), release("G v1.2.0-B", seeders=9), release("G v1.3.0-C", seeders=0)])])
+
+    print("\n== the library by game ==")
+    entries = update_engine.group_library(GAMES)
+    for key, entry in entries.items():
+        print(f"  {key:22} {entry['title']:22} files {len(entry['files'])} ids {entry['ids']} installers: {entry['installer']}")
+
+    print("\n== the baseline ==")
+    print("  a matching torrent:", update_engine.baseline(entries["final fantasy 16"], TORRENTS, str(WORK))[1:], "|", update_engine.baseline(entries["final fantasy 16"], TORRENTS, str(WORK))[0].date())
+    (WORK / "Hades II (v1.0.0).zip").write_text("x"); os.utime(WORK / "Hades II (v1.0.0).zip", (day("2026-10-02").timestamp(),) * 2)
+    print("  a file in the games folder:", update_engine.baseline(entries["hades 2"], [], str(WORK))[1:], "|", update_engine.baseline(entries["hades 2"], [], str(WORK))[0].date())
+    print("  neither:", update_engine.baseline(entries["stoneshard"], [], str(WORK / "missing"))[1:], "|", update_engine.baseline(entries["stoneshard"], [], str(WORK / "missing"))[0].date())
+    print("  search text without a year:", update_engine.search_query("Hades II (2024)"), "|", update_engine.search_query("Cyberpunk.2077.v2.1-GOG"))
+
+    print("\n== which games are followed ==")
+    for label, user, states, modes in [("no user set", "", None, {}), ("user alex", "alex", None, {}), ("user ALEX, case does not matter", "ALEX", None, {}), ("states set to completed", "alex", "COMPLETED", {}),
+                                       ("a pin", "alex", None, {"stoneshard": "pinned"}), ("a mute wins over a state", "alex", None, {"final fantasy 16": "ignored"}), ("a pin for a game that is gone", "", None, {"gone": "pinned"})]:
+        os.environ["GAMEVAULT_TRACK_USER"] = user
+        os.environ.pop("GAMEVAULT_TRACK_STATES", None)
+        if states: os.environ["GAMEVAULT_TRACK_STATES"] = states
+        state = tracking.load(); state["modes"] = dict(modes)
+        print(f"  {label:34} -> {tracking.tracked(entries, PROGRESS, state)}")
+    os.environ["GAMEVAULT_TRACK_USER"] = "alex"; os.environ.pop("GAMEVAULT_TRACK_STATES", None)
+
+    print("\n== one game ==")
+    FakeJackett.searched.clear()
+    check = await update_engine.check_entry("final fantasy 16", entries["final fantasy 16"], FakeJackett(), TORRENTS, str(WORK))
+    print("  searched:", check.searched, "| matching:", check.matched, "| you have:", check.have.describe(), "from", check.source)
+    print("  candidates:", [(x.confidence, x.label(), x.result["title"][:40]) for x in check.candidates])
+    FakeJackett.fail = True
+    check = await update_engine.check_entry("stoneshard", entries["stoneshard"], FakeJackett(), [], str(WORK))
+    print("  the search fails:", check.error, "| candidates:", check.candidates)
+    FakeJackett.fail = False
+
+    print("\n== the weekly monitor ==")
+    notes = Notes(); mon = UM.UpdateMonitor(notes); FakeJackett.searched.clear()
+    await mon.check(); print("  off by default ->", len(notes.sent), "message(s) | searches:", len(FakeJackett.searched))
+    os.environ["GAMEVAULT_UPDATE_CHECKS"] = "true"
+    FakeJackett.searched.clear()
+    await mon.check()
+    print("  on: searched", sorted(FakeJackett.searched), "| messages:", len(notes.sent))
+    title, description, extra = notes.sent[0]
+    print("  title:", title, "| exempt from quiet hours:", extra["exempt"], "| components:", [type(i).__name__ + ":" + i.placeholder for i in extra["view"].children])
+    print("  text:", description.replace("\n", " / ")[:700])
+    print("  options in the buttons:", [[o.label for o in i.options] for i in extra["view"].children][0])
+    FakeJackett.searched.clear(); await mon.check()
+    print("  the next hour ->", len(notes.sent), "message(s) | searches:", len(FakeJackett.searched), "| last_run kept:", tracking.load()["last_run"] > 0)
+    state = tracking.load(); state["last_run"] = 0; tracking.save(state)
+    await mon.check(); print("  a week later, nothing new since ->", len(notes.sent), "message(s) (each release is announced once)")
+    RELEASES["Final Fantasy XVI"].append(release("Final.Fantasy.XVI.v1.4.0-Group", date="2026-11-30"))
+    state = tracking.load(); state["last_run"] = 0; tracking.save(state)
+    await mon.check(); print("  a new release appears ->", len(notes.sent), "message(s) |", notes.sent[-1][1].replace("\n", " / ")[:160])
+
+    print("\n== the buttons ==")
+    view = notes.sent[0][2]["view"]
+    keys = [o.value for o in view.children[0].options]
+    i = Interaction(values=[keys[0]]); await view.children[0].callback(i)
+    print("  show the releases of", keys[0], "->", SEARCHES.calls)
+    i = Interaction(admin=False, values=[keys[0]]); await view.children[1].callback(i)
+    print("  a member stops tracking ->", i.log, "| muted:", tracking.load()["modes"])
+    i = Interaction(values=[keys[0]]); await view.children[1].callback(i)
+    print("  an administrator stops tracking ->", i.log, "| muted:", tracking.load()["modes"])
+    state = tracking.load(); tracking.set_mode(state, keys[0], None); tracking.save(state)
+
+    print("\n== automatic download ==")
+    for label, flag in (("off", "false"), ("on", "true")):
+        os.environ["GAMEVAULT_UPDATE_AUTO_DOWNLOAD"] = flag
+        os.environ["GAMEVAULT_TRACK_USER"] = ""; FakeQbt.added.clear(); REMEMBERED.clear()
+        state = tracking.load(); state["games"] = {}; state["modes"] = {k: "pinned" for k in ("final fantasy 16", "moonstone island", "stoneshard", "hades 2")}; state["last_run"] = 0; tracking.save(state)
+        notes = Notes(); await UM.UpdateMonitor(notes).check()
+        print(f"  {label:3} -> added: {[(url[:40], cat) for url, cat in FakeQbt.added]} | remembered for: {REMEMBERED} | notes in the message: {[l for l in notes.sent[0][1].splitlines() if 'qBittorrent' in l]}")
+    state = tracking.load()
+    print("  downloads recorded:", {k: [(d['title'], d['version']) for d in v.get('downloads', {}).values()] for k, v in state["games"].items() if v.get("downloads")})
+    FakeQbt.fail = True; FakeQbt.added.clear()
+    state["games"] = {}; state["last_run"] = 0; tracking.save(state)
+    notes = Notes(); await UM.UpdateMonitor(notes).check()
+    print("  qBittorrent refuses ->", [l for l in notes.sent[0][1].splitlines() if "qBittorrent" in l], "| announced anyway:", len(notes.sent))
+    FakeQbt.fail = False
+    os.environ["GAMEVAULT_UPDATE_AUTO_DOWNLOAD"] = "true"
+    TORRENTS.append({"name": "x", "added_on": 0, "hash": "hash-Stoneshard v0.10.0-Group"})
+    state["games"] = {}; state["last_run"] = 0; tracking.save(state); FakeQbt.added.clear()
+    notes = Notes(); await UM.UpdateMonitor(notes).check()
+    print("  the release is already in qBittorrent ->", [l for l in notes.sent[0][1].splitlines() if "qBittorrent." in l or "Already" in l], "| added:", len(FakeQbt.added))
+    TORRENTS.pop(); os.environ["GAMEVAULT_UPDATE_AUTO_DOWNLOAD"] = "false"; os.environ["GAMEVAULT_TRACK_USER"] = "alex"
+
+    print("\n== without Jackett ==")
+    saved = os.environ.pop("JACKETT_URL")
+    state = tracking.load(); state["last_run"] = 0; tracking.save(state)
+    notes = Notes(); FakeJackett.searched.clear(); await UM.UpdateMonitor(notes).check()
+    print("  JACKETT_URL empty -> messages:", len(notes.sent), "| searches:", len(FakeJackett.searched), "| last_run untouched:", tracking.load()["last_run"] == 0)
+    os.environ["JACKETT_URL"] = saved
+
+    print("\n== /gamevault commands ==")
+    cog = GCmd.GameVaultCog(types.SimpleNamespace())
+    print("  subcommands:", sorted(c.name for c in GCmd.GameVaultCog.gamevault.commands))
+    i = Interaction(admin=False); await cog.track.callback(cog, i, "Stoneshard"); print("  a member tries to track ->", i.log)
+    state = tracking.load(); state["modes"] = {}; tracking.save(state)
+    i = Interaction(); await cog.track.callback(cog, i, "Stoneshard"); print("  track ->", i.log[1][1], "|", tracking.load()["modes"])
+    i = Interaction(); await cog.track.callback(cog, i, "hades"); print("  track by part of the name ->", i.log[1][1], "|", tracking.load()["modes"])
+    i = Interaction(); await cog.track.callback(cog, i, "Nothing like it"); print("  track an unknown game ->", i.log[1][1])
+    i = Interaction(); await cog.track.callback(cog, i, "moonstone"); await cog.untrack.callback(cog, i := Interaction(), "Final Fantasy XVI"); print("  untrack ->", i.log[1][1], "|", tracking.load()["modes"])
+    i = Interaction(); print("  autocomplete 'sto' ->", [c.value for c in await cog.track_titles(i, "sto")], "| for a member:", await cog.track_titles(Interaction(admin=False), "sto"))
+    i = Interaction(); await cog.tracking_list.callback(cog, i); print("  tracking ->", text(i.log[1][2]).replace(" / / ", " / ")[:620], "|", i.log[1][2].title)
+    os.environ["GAMEVAULT_TRACK_USER"] = ""
+    i = Interaction(); await cog.tracking_list.callback(cog, i); print("  tracking without a user ->", text(i.log[1][2])[:90])
+    os.environ["GAMEVAULT_TRACK_USER"] = "alex"
+    state = tracking.load(); state["modes"] = {}; tracking.save(state)
+    FakeJackett.searched.clear()
+    i = Interaction(); await cog.updates.callback(cog, i, "Final Fantasy XVI"); print("  updates for one game -> searched:", FakeJackett.searched, "|", text(i.log[1][2])[:330], "| buttons:", [type(x).__name__ for x in i.log[1][3].children])
+    FakeJackett.searched.clear()
+    i = Interaction(); await cog.updates.callback(cog, i, "Hades II"); print("  one game, nothing newer ->", text(i.log[1][2]), "| view:", i.log[1][3])
+    FakeJackett.searched.clear()
+    i = Interaction(); await cog.updates.callback(cog, i); print("  updates for the followed games -> searched:", sorted(FakeJackett.searched), "|", text(i.log[1][2])[-120:])
+    i = Interaction(admin=False); await cog.updates.callback(cog, i, None); print("  a member ->", i.log)
+    saved = os.environ.pop("JACKETT_API_KEY")
+    i = Interaction(); await cog.updates.callback(cog, i, None); print("  no Jackett ->", i.log)
+    os.environ["JACKETT_API_KEY"] = saved
+
+
+asyncio.run(main())

@@ -53,10 +53,12 @@ class UpdatesView(ExpiringView):
 
         self.bot = bot
         self.message = None
-        self.games = {check.key: check for check in checks[:25]}
+        # The option values are positions: a game's key can be longer
+        # than the 100 characters Discord allows in a value.
+        self.games = {str(i): check for i, check in enumerate(checks[:25])}
         options = [
-            discord.SelectOption(label=check.title[:100], value=check.key)
-            for check in self.games.values()
+            discord.SelectOption(label=check.title[:100] or "Game", value=position)
+            for position, check in self.games.items()
         ]
 
         show = discord.ui.Select(placeholder="Show the releases of...", options=options)

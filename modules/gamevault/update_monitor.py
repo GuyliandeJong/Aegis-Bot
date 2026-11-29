@@ -127,16 +127,18 @@ class UpdateMonitor(BaseMonitor):
         state["last_run"] = time.time()
         tracking.save(state)
 
+        # The check takes minutes; /gamevault track may change the state
+        # meanwhile, so it is read again before anything is written.
         try:
-            checks, _entries, torrents, _tracked = await collect(state=state)
+            checks, _entries, torrents, _tracked = await collect()
         except GameVaultError as ex:
             logger.warning("[GameVault] Update check skipped: %s", ex)
             return
 
-        await self.announce(checks, torrents, state)
-        tracking.save(state)
+        await self.announce(checks, torrents)
 
-    async def announce(self, checks: list, torrents: list[dict], state: dict) -> None:
+    async def announce(self, checks: list, torrents: list[dict]) -> None:
+        state = tracking.load()
         fresh = []
 
         for check in checks:
@@ -169,6 +171,10 @@ class UpdateMonitor(BaseMonitor):
                 tracking.mark_announced(
                     state, check.key, update_engine.release_key(candidate.result), check.title
                 )
+
+        # Saved before the message goes out: a download that was added must
+        # be remembered whatever happens to the message.
+        tracking.save(state)
 
         shown = fresh[:MAX_LISTED]
         description = "\n\n".join(describe(c, notes.get(c.key, "")) for c in shown)

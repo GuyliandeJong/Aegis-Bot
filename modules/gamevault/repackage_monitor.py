@@ -277,6 +277,15 @@ class RepackageMonitor(BaseMonitor):
 
         source = map_source(job["content_path"], save_root, games_dir)
 
+        try:
+            inside = source.resolve().is_relative_to(Path(games_dir).resolve())
+        except OSError:
+            inside = False
+
+        if not inside:
+            await self._failed(job, "the download is not inside PC_GAMES_DIR")
+            return
+
         if not source.exists():
             await self._failed(
                 job,

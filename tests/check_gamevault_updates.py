@@ -16,6 +16,7 @@ for name in [k for k in os.environ if k.startswith(("GAMEVAULT_", "JACKETT_", "P
 os.environ.update(GAMEVAULT_URL="http://gamevault.example.test", GAMEVAULT_API_KEY="k", JACKETT_URL="http://jackett.example.test", JACKETT_API_KEY="k")
 
 from modules.gamevault import tracking, update_engine, update_monitor as UM, versions as V
+from modules.gamevault.update_view import UpdatesView
 import modules.gamevault.commands.gamevault as GCmd
 import isolate  # state files go to a temporary folder
 
@@ -191,10 +192,14 @@ async def main():
     await mon.check(); print("  a new release appears ->", len(notes.sent), "message(s) |", notes.sent[-1][1].replace("\n", " / ")[:160])
 
     print("\n== the buttons ==")
+    long_check = update_engine.Check(key="x" * 300, title="T" * 300, have=V.Have("none", None), baseline=None, source="GameVault", torrent_name="", searched="x")
+    global UV_LONG
+    UV_LONG = UpdatesView(notes.bot, [long_check])
     view = notes.sent[0][2]["view"]
     keys = [o.value for o in view.children[0].options]
     i = Interaction(values=[keys[0]]); await view.children[0].callback(i)
-    print("  show the releases of", keys[0], "->", SEARCHES.calls)
+    print("  option values are positions:", keys, "| a title longer than Discord allows fits:", len(UV_LONG.children[0].options[0].value) <= 100 and len(UV_LONG.children[0].options[0].label) <= 100)
+    print("  show the releases of", view.games[keys[0]].title, "->", SEARCHES.calls)
     i = Interaction(admin=False, values=[keys[0]]); await view.children[1].callback(i)
     print("  a member stops tracking ->", i.log, "| muted:", tracking.load()["modes"])
     i = Interaction(values=[keys[0]]); await view.children[1].callback(i)
@@ -250,6 +255,12 @@ async def main():
     i = Interaction(); await cog.updates.callback(cog, i, "Hades II"); print("  one game, nothing newer ->", text(i.log[1][2]), "| view:", i.log[1][3])
     FakeJackett.searched.clear()
     i = Interaction(); await cog.updates.callback(cog, i); print("  updates for the followed games -> searched:", sorted(FakeJackett.searched), "|", text(i.log[1][2])[-120:])
+    many = [game(100 + n, f"Game {n}", f"/files/Game {n} (v1.0.0).zip") for n in range(GCmd.MAX_NOW + 1)]
+    saved_games = list(GAMES); GAMES.extend(many)
+    state = tracking.load(); state["modes"] = {update_engine.pc_library.normalise(f"Game {n}"): "pinned" for n in range(GCmd.MAX_NOW + 1)}; tracking.save(state)
+    FakeJackett.searched.clear(); i = Interaction(); await cog.updates.callback(cog, i, None)
+    print("  more followed games than one reply can check ->", i.log[1][1][:75], "| searches:", len(FakeJackett.searched))
+    GAMES[:] = saved_games; state["modes"] = {}; tracking.save(state)
     i = Interaction(admin=False); await cog.updates.callback(cog, i, None); print("  a member ->", i.log)
     saved = os.environ.pop("JACKETT_API_KEY")
     i = Interaction(); await cog.updates.callback(cog, i, None); print("  no Jackett ->", i.log)

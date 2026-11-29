@@ -38,6 +38,10 @@ from utils.logger import logger
 GAME_EMOJI = "🎮"
 SHOWN = 10
 
+# More followed games than this are not checked in one reply: Discord
+# gives 15 minutes, and a game takes five to twenty seconds.
+MAX_NOW = 40
+
 
 def _is_admin(user) -> bool:
     permissions = getattr(user, "guild_permissions", None)
@@ -433,6 +437,24 @@ class GameVaultCog(commands.Cog):
 
         await interaction.response.defer(ephemeral=True)
         keys = None
+
+        if not game:
+            try:
+                _entries, tracked, _state = await update_monitor.load_tracked()
+            except GameVaultError as ex:
+                await interaction.followup.send(str(ex), ephemeral=True)
+                return
+
+            if len(tracked) > MAX_NOW:
+                await interaction.followup.send(
+                    f"{len(tracked)} games are followed, too many to check in one reply "
+                    f"(about {len(tracked) * 10 // 60} minutes; Discord allows 15). "
+                    "Name one game, or let the weekly check do them in the background.",
+                    ephemeral=True,
+                )
+                return
+
+            keys = list(tracked)
 
         if game:
             try:

@@ -9,9 +9,10 @@ bot's own container; this command is the way to do it on purpose. The
 bot is back in about half a minute; buttons on open messages are marked
 as expired when it starts again.
 
-/bot update [branch] asks the server to fetch a branch (main by default),
-fast-forward to it and restart the bot, like `git try` and `git back`
-do by hand. The bot cannot run commands on the server, so it leaves a
+/bot update <branch> asks the server to fetch a branch, fast-forward to
+it and restart the bot, like `git try` and `git back` do by hand. The
+branch is a required option, so Discord puts the cursor in it and shows
+the suggestions (main first) as soon as the command is chosen. The bot cannot run commands on the server, so it leaves a
 request file that a systemd path unit on the host picks up at once (see
 modules/containers/update_service.py and scripts/update_host.sh); the
 host script reports the result through the webhook it was installed
@@ -269,11 +270,11 @@ class BotCog(commands.Cog):
         name="update",
         description="Fetch a branch on the server and restart the bot with it.",
     )
-    @app_commands.describe(branch="Branch to update to (default: main). The list shows the branches this server accepts.")
+    @app_commands.describe(branch="Branch to update to. The list shows the branches this server accepts.")
     async def update(
         self,
         interaction: discord.Interaction,
-        branch: str = "main",
+        branch: str,
     ):
         service = PortainerService()
         branch = branch.strip()

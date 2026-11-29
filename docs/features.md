@@ -1154,8 +1154,10 @@ when it starts. The container is restarted, not rebuilt: a changed image
 still needs `scripts/rebuild.sh`. The bot finds its own container the
 same three ways as for the protection above.
 
-`/bot update [branch]` updates the bot from Discord, like `git try
-<branch>` (or `git back` for main, the default) on the server. It is off
+`/bot update <branch>` updates the bot from Discord, like `git try
+<branch>` (or `git back` for `main`) on the server. The branch is a
+required option, so Discord moves the cursor into it and lists the
+suggestions at once, `main` first; pick one instead of typing it. It is off
 until you install a host service and set `REMOTE_UPDATE=true`, because
 it is the one place where the bot's container can start something on
 the server. Read the threat model first.

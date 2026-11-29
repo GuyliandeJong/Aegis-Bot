@@ -49,6 +49,8 @@ async def main():
     print("== the command ==")
     print("  administrators only by default:", BC.BotCog.control_group.default_permissions.administrator)
     print("  subcommands:", sorted(c.name for c in BC.BotCog.control_group.commands))
+    parameter = BC.BotCog.update.parameters[0]
+    print("  branch option:", parameter.name, "| required:", parameter.required, "| has suggestions:", parameter.autocomplete)
 
     print("\n== off by default ==")
     i = Interaction(); await cog.update.callback(cog, i, "main")

@@ -759,6 +759,7 @@ EXPECTED = {
     "check_bot_update.py": [
         "administrators only by default: True",
         "subcommands: ['restart', 'update']",
+        'branch option: branch | required: True | has suggestions: True',
         "REMOTE_UPDATE unset -> Remote update is off. Install the host s | buttons: False | file: None",
         "REMOTE_UPDATE=no -> False",
         "not in PORTAINER_ALLOWED_USER_IDS -> You are not allowed to control containers. | buttons: False",

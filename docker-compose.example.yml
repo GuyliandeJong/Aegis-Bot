@@ -43,3 +43,10 @@ services:
       # Read-only folder of PC games, for PC_GAMES_DIR in .env. Only
       # needed when it is not already under the /host mount above.
       # - /path/to/games:/games:ro
+
+      # Repackaging updates for GameVault (GAMEVAULT_REPACKAGE_DIR=
+      # /games/_updates in .env): the one place the bot may write. Make
+      # it a subfolder of the folder GameVault reads, on the same disk,
+      # mounted writable on top of the read-only /games above. The bot
+      # can then change nothing else in your game library.
+      # - /path/to/games/_updates:/games/_updates

@@ -275,6 +275,18 @@ there when it gets such a check.
   `data/gamevault_library_state.json` and reads `GAMEVAULT_INTERVAL` in
   `__init__`, since `.env` is loaded after the monitors are imported.
   Checked against a fake server only.
+- `modules/gamevault/versions.py`, `update_engine.py`, `tracking.py`
+  and `update_monitor.py` find newer releases: names are read for
+  versions and builds, `assess()` only compares like with like, and the
+  engine takes its services as arguments so the monitor, the command and
+  the checks share it. State is in `data/gamevault_tracking.json` (pins
+  and mutes, announced releases, bot-added downloads, repackaged
+  hashes). `repackage.py` works on files only and runs in a thread;
+  `repackage_monitor.py` finds finished updates, offers or starts the
+  packing and removes the download through qBittorrent only after
+  GameVault lists the archive. The 7z archive is checked with `7z t` and
+  `7z l -slt`, whose output differs between 7-Zip versions (folders are
+  `Folder = +` before 21 and `Attributes = D` after); both are handled.
 - `modules/minecraft/minecraft_service.py` speaks the Minecraft Java Edition
   Server List Ping with asyncio streams (no library): handshake with
   next state 1, status request, then ping/pong for the latency (the

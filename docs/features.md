@@ -1054,6 +1054,56 @@ message says so; torrents you already have are skipped. It is off by
 default: first press the button for a while and see how accurate the
 matches are.
 
+**Repackaging a finished update.** Off until `GAMEVAULT_REPACKAGE_DIR` is
+set. When a PC download finishes and it is an update (one the bot added
+itself, or one that finished after the bot announced an update for a
+game it follows and whose name matches that game), the bot posts "Update
+Downloaded" with a **Repackage for GameVault** button (administrators).
+With `GAMEVAULT_REPACKAGE_AUTO=true` it packs without the button. Packing:
+
+1. It finds the download through qBittorrent's PC category: the path
+   below the category's save path, under `PC_GAMES_DIR`. `PC_GAMES_DIR`
+   must therefore be the folder qBittorrent saves PC downloads in.
+2. It makes one archive in `GAMEVAULT_REPACKAGE_DIR`, named after the file
+   GameVault already has for the game with only the version replaced:
+   `Hades II (2024) (v1.0.0).7z` becomes `Hades II (2024) (v1.1.0).7z`.
+   The year and tags like `(EA)` stay, so GameVault 17 files it as a new
+   version of the same game. The version is the one in the release name,
+   else its build number (`(v20598772)`), else the date of the download
+   (`(v2026.11.28)`).
+3. The format follows your library: `GAMEVAULT_REPACKAGE_FORMAT=auto` uses
+   the format most of that game's files use (a tie prefers 7z), else the
+   most used in the library, else zip. 7z, zip and tar can be made; 7z
+   needs 7-Zip in the container (the Dockerfile installs `p7zip-full`; a
+   container built before that falls back to zip). Files are stored, not
+   compressed, unless `GAMEVAULT_REPACKAGE_COMPRESS=true`.
+4. The archive is written as `name.partial`, which GameVault does not
+   index, checked (every file present at its full size, and 7-Zip's own
+   test for 7z) and only then renamed. There must be room for it plus
+   1 GiB.
+5. It waits until GameVault lists the new file (asking for one re-index
+   after the first miss, which needs the key's user to be an
+   administrator). Then, with `GAMEVAULT_REPACKAGE_DELETE_SOURCE=true`
+   (default), it removes the torrent and its unpacked files through
+   qBittorrent, so the bot needs no write access to the download folder.
+   The old version stays in GameVault.
+6. "New Version in GameVault" says it is ready; install it from the
+   GameVault app. GameVault's API has no way to push an update to the
+   app.
+
+Anything that goes wrong (download not found, archive name taken, no
+space, GameVault unreadable or not listing the archive) leaves the
+download untouched and posts "Repackaging Failed" with a **Try again**
+button, or "Repackaged, Not Listed Yet" when only the listing is missing.
+
+**The one writable mount.** Everything above writes in a single folder:
+make `GAMEVAULT_REPACKAGE_DIR` a mount of a subfolder of the games folder
+(for example `<games>/_updates`, which GameVault indexes), writable on
+top of the read-only `/games` (see `docker-compose.example.yml`). A
+taken-over bot could then add or change files there, but not touch the
+rest of the library. That is also why deleting the download goes through
+qBittorrent and not through a second writable mount.
+
 The bot checks the server and the key at startup and reports a refused
 key or an unreachable server once in the alert channel. The fields it
 reads (title, version, size and creation time) are the ones GameVault 17

@@ -5,9 +5,11 @@ ENV PYTHONUNBUFFERED=1
 
 # Time zone data, so TZ (e.g. Europe/Amsterdam) sets the time used for
 # schedules and alerts. The slim image has none. smartmontools gives
-# smartctl for the optional SMART disk check (SMART_DEVICES).
+# smartctl for the optional SMART disk check (SMART_DEVICES). p7zip-full
+# gives 7z for packing updates as 7z archives (GAMEVAULT_REPACKAGE_FORMAT);
+# newer Debian releases have it as a package that pulls in 7zip.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends tzdata smartmontools \
+    && apt-get install -y --no-install-recommends tzdata smartmontools p7zip-full \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

@@ -1007,6 +1007,53 @@ does not answer is skipped quietly. The alert is an info message, so
 quiet hours hold it. `GAMEVAULT_NEW_GAMES_ALERT=false` turns it off. A
 new version file of a game GameVault already has is not announced.
 
+**Newer versions of your games.** Off until `GAMEVAULT_UPDATE_CHECKS=true`.
+Every `GAMEVAULT_UPDATE_DAYS` days (default 7) the bot searches Jackett
+(the PC category, the same search as `/torrent search`) for each game it
+follows and posts "Game Updates Available": the game, the version you
+have, the best release (its version, size, uploader and seeders) and two
+menus, one to open the normal search for that game and one to stop
+following it. Each release is announced once; a better one that appears
+later is announced again. The message is a scheduled report, so quiet
+hours do not hold it.
+
+Which games are followed:
+
+- the games whose play state for `GAMEVAULT_TRACK_USER` is one of
+  `GAMEVAULT_TRACK_STATES` (default playing, infinite and paused, so a
+  game you finished or dropped is left alone), plus
+- the games you pin with `/gamevault track`, whatever their state;
+- `/gamevault untrack` mutes a game and always wins;
+- with no `GAMEVAULT_TRACK_USER`, only pinned games are followed.
+
+`/gamevault tracking` lists them and why. `/gamevault updates` looks now:
+for one game (suggestions as you type, an answer in a minute) or for all
+followed games (about five to ten seconds per game). These commands are
+for administrators.
+
+How "newer" is decided, because most packed games are named `(v1.0.0)`,
+which is a placeholder and not a version:
+
+- What you have comes from the file names and, when the game came from
+  your qBittorrent, the name of that torrent: a real version
+  (`v1.2.3`, `1.5.2194.8`), else a build number (`Build 20598772`, GOG's
+  `(81108)`), else "no version known".
+- Only like is compared with like. A version or build that is higher than
+  yours is an **update**; one that is the same or lower never counts,
+  whatever its date.
+- With nothing comparable, a release published after your baseline that
+  names a version or build is **possibly newer**. The baseline is the day
+  the matching qBittorrent download was added, else the date of the file,
+  else the day GameVault indexed it.
+- A release nobody seeds is not offered. A release called `v1.0.0` is
+  ignored when all you have is a placeholder.
+
+With `GAMEVAULT_UPDATE_AUTO_DOWNLOAD=true` an **update** (never a
+"possibly newer") is also added to qBittorrent in the PC category and the
+message says so; torrents you already have are skipped. It is off by
+default: first press the button for a while and see how accurate the
+matches are.
+
 The bot checks the server and the key at startup and reports a refused
 key or an unreachable server once in the alert channel. The fields it
 reads (title, version, size and creation time) are the ones GameVault 17

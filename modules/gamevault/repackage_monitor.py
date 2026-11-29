@@ -1,0 +1,421 @@
+"""Packs a finished update download for GameVault, and clears up after it."""
+
+import asyncio
+import os
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+import discord
+
+from core.base_monitor import BaseMonitor
+from modules.gamevault import repackage, tracking, update_engine, versions
+from modules.gamevault.gamevault_service import GameVaultError, GameVaultService
+from modules.torrents import pc_library
+from modules.torrents.qbittorrent_service import QBittorrentService
+from utils.formatting import format_bytes
+from utils.logger import logger
+from utils.open_messages import ExpiringView
+
+
+CATEGORY = "PC"
+
+# Background jobs are kept so they are not collected before they finish.
+_tasks: set[asyncio.Task] = set()
+
+
+def _flag(name: str, default: str) -> bool:
+    return os.getenv(name, default).strip().lower() in {"1", "true", "yes", "on"}
+
+
+def target_dir() -> Path | None:
+    """GAMEVAULT_REPACKAGE_DIR as the bot sees it; None when off."""
+    value = os.getenv("GAMEVAULT_REPACKAGE_DIR", "").strip()
+
+    return Path(value) if value else None
+
+
+def complete(torrent: dict) -> bool:
+    return torrent.get("category") == CATEGORY and float(torrent.get("progress", 0) or 0) >= 1.0
+
+
+def map_source(content_path: str, save_root: str | None, games_dir: str) -> Path:
+    """
+    Where a finished download is for the bot: qBittorrent's path below
+    the PC category's save path, moved under PC_GAMES_DIR. When that
+    does not match, the last part of the path is tried under PC_GAMES_DIR.
+    """
+    content = Path(content_path)
+    base = Path(games_dir)
+
+    if save_root:
+        try:
+            return base / content.relative_to(save_root)
+        except ValueError:
+            pass
+
+    return base / content.name
+
+
+def tag_for(name: str, completed_on: float) -> str:
+    """The version tag of an update: its version, else its build, else the date."""
+    found_versions, builds = versions.versions_in(name)
+    real = [v for v in found_versions if v not in versions.PLACEHOLDERS]
+
+    if real:
+        return repackage.version_tag("v" + ".".join(str(n) for n in max(real)))
+
+    if builds:
+        return repackage.version_tag(f"build {max(builds)}")
+
+    day = datetime.fromtimestamp(completed_on or time.time(), timezone.utc)
+
+    return f"v{day:%Y.%m.%d}"
+
+
+class RepackageView(ExpiringView):
+    """The button under 'Update Downloaded'."""
+
+    def __init__(self, monitor, job: dict, label: str = "Repackage for GameVault"):
+        super().__init__(timeout=24 * 60 * 60)
+
+        self.monitor = monitor
+        self.job = job
+        self.message = None
+        button = discord.ui.Button(label=label, style=discord.ButtonStyle.success)
+        button.callback = self._press
+        self.add_item(button)
+
+    async def _press(self, interaction: discord.Interaction):
+        permissions = getattr(interaction.user, "guild_permissions", None)
+
+        if not (permissions and permissions.administrator):
+            await interaction.response.send_message(
+                "Only administrators can repackage a game.", ephemeral=True
+            )
+            return
+
+        self.stop()
+        self.monitor.start(self.job)
+        await interaction.response.send_message(
+            f"Packing **{discord.utils.escape_markdown(self.job['title'])}** now. "
+            "The result is posted here when it is done; a big game takes a while.",
+            ephemeral=True,
+        )
+
+        if self.message is not None:
+            try:
+                await self.message.edit(view=None)
+            except discord.HTTPException:
+                pass
+
+
+class RepackageMonitor(BaseMonitor):
+    """
+    Every minute looks for finished PC downloads that are updates and
+    offers to pack them: "Update Downloaded" with a button. With
+    GAMEVAULT_REPACKAGE_AUTO=true the packing starts without the button.
+
+    An update download is one the bot added for an update (automatic
+    download), or one that finished after the bot announced an update
+    for a game it follows and whose name matches that game.
+
+    Packing (run_job) writes one archive into GAMEVAULT_REPACKAGE_DIR,
+    named after the file already in GameVault with only the version
+    replaced; checks it; waits until GameVault lists it; and then, with
+    GAMEVAULT_REPACKAGE_DELETE_SOURCE (default true), removes the
+    torrent and its files through qBittorrent. If anything fails the
+    download is left alone and a warning says why.
+
+    Off until GAMEVAULT_REPACKAGE_DIR is set.
+    """
+
+    INTERVAL = 60
+    TIMEOUT = 300
+
+    # How long to wait for GameVault to list the new archive, and how
+    # long between looks; one re-index is asked for after the first miss.
+    LISTED_TRIES = 20
+    LISTED_WAIT = 30
+
+    def __init__(self, notification_service):
+        self.notification_service = notification_service
+        self._lock = asyncio.Lock()
+        self._running: set[str] = set()
+
+    @staticmethod
+    def enabled() -> bool:
+        return target_dir() is not None
+
+    def start(self, job: dict) -> None:
+        if job["hash"] in self._running:
+            return
+
+        self._running.add(job["hash"])
+        task = asyncio.create_task(self._guarded(job))
+        _tasks.add(task)
+        task.add_done_callback(_tasks.discard)
+
+    async def _guarded(self, job: dict) -> None:
+        try:
+            async with self._lock:
+                await self.run_job(job)
+        except Exception as ex:
+            logger.exception("[GameVault] Repackaging crashed: %s", ex)
+            await self._failed(job, "unexpected error, see the bot log")
+        finally:
+            self._running.discard(job["hash"])
+
+    # ------------------------------------------------------------
+    # Finding downloads to pack
+    # ------------------------------------------------------------
+
+    async def check(self):
+        if not self.enabled() or not GameVaultService().configured:
+            return
+
+        service = QBittorrentService()
+
+        try:
+            torrents = await service.get_torrents(category=CATEGORY)
+        finally:
+            await service.close()
+
+        state = tracking.load()
+        known = set(state["offered"]) | set(state["repackaged"]) | self._running
+        fresh = [t for t in torrents if complete(t) and str(t.get("hash", "")).lower() not in known]
+
+        if not fresh:
+            return
+
+        jobs = [job for job in (self._job_for(t, state) for t in fresh) if job]
+
+        if not jobs:
+            return
+
+        for job in jobs:
+            if _flag("GAMEVAULT_REPACKAGE_AUTO", "false"):
+                state["offered"].append(job["hash"])
+                self.start(job)
+                continue
+
+            await self._offer(job, state)
+
+        tracking.save(state)
+
+    def _job_for(self, torrent: dict, state: dict) -> dict | None:
+        """The job for a finished torrent, or None when it is not an update."""
+        digest = str(torrent.get("hash", "")).lower()
+        name = torrent.get("name", "")
+        key = None
+
+        for game_key, game in state["games"].items():
+            if digest in game.get("downloads", {}):
+                key = game_key
+                break
+
+        if key is None:
+            for game_key, game in state["games"].items():
+                announced = game.get("announced_at") or 0
+                # Added after the update was announced (an hour of slack).
+                after = announced > 0 and torrent.get("added_on", 0) >= announced - 3600
+
+                if game.get("title") and after and pc_library.matches(game["title"], name):
+                    key = game_key
+                    break
+
+        if key is None:
+            return None
+
+        title = state["games"][key].get("title") or name
+
+        return {
+            "hash": digest,
+            "key": key,
+            "title": title,
+            "torrent": name,
+            "tag": tag_for(name, torrent.get("completion_on", 0)),
+            "content_path": torrent.get("content_path", ""),
+            "size": int(torrent.get("size", 0) or 0),
+        }
+
+    async def _offer(self, job: dict, state: dict) -> None:
+        state["offered"].append(job["hash"])
+        del state["offered"][:-200]
+        view = RepackageView(self, job)
+        view.message = await self.notification_service.info(
+            title="Update Downloaded",
+            description=(
+                f"**{discord.utils.escape_markdown(job['title'])}**: `{job['torrent'][:120]}` "
+                f"has finished ({format_bytes(job['size'])}). Pack it as `{job['tag']}` "
+                "so GameVault lists it as a new version? The unpacked download is removed "
+                "afterwards when GAMEVAULT_REPACKAGE_DELETE_SOURCE is on."
+            ),
+            exempt=True,
+            view=view,
+        )
+
+    # ------------------------------------------------------------
+    # Packing
+    # ------------------------------------------------------------
+
+    async def run_job(self, job: dict) -> None:
+        """Pack one download. Never deletes anything unless GameVault lists the result."""
+        folder = target_dir()
+        games_dir = os.getenv("PC_GAMES_DIR", "").strip()
+
+        if folder is None or not games_dir:
+            await self._failed(job, "GAMEVAULT_REPACKAGE_DIR and PC_GAMES_DIR must both be set")
+            return
+
+        service = QBittorrentService()
+
+        try:
+            save_root = await service.get_storage_path(CATEGORY)
+        finally:
+            await service.close()
+
+        source = map_source(job["content_path"], save_root, games_dir)
+
+        if not source.exists():
+            await self._failed(
+                job,
+                f"the download is not at `{source}` inside the bot's container; "
+                "PC_GAMES_DIR must be the folder qBittorrent saves PC downloads in",
+            )
+            return
+
+        gamevault = GameVaultService()
+
+        try:
+            library = await gamevault.library()
+        except GameVaultError as ex:
+            await self._failed(job, str(ex))
+            return
+
+        entries = update_engine.group_library(library)
+        entry = entries.get(job["key"])
+        own = [os.path.basename(f) for f in (entry["files"] if entry else [])]
+        every = [os.path.basename(update_engine.game_path(g)) for g in library]
+
+        try:
+            ext = repackage.pick_format(own or every, os.getenv("GAMEVAULT_REPACKAGE_FORMAT", "auto"))
+            existing = next((n for n in own if os.path.splitext(n)[1].lower() in repackage.FORMATS), None)
+            name = repackage.new_name(existing, job["title"], job["tag"], ext)
+            final = folder / name
+            partial = folder / (name + repackage.PARTIAL)
+
+            if final.exists() or partial.exists():
+                raise repackage.RepackageError(f"`{name}` already exists in the target folder.")
+
+            files, size = await asyncio.to_thread(repackage.source_stats, source)
+
+            if not files:
+                raise repackage.RepackageError("the download holds no files")
+
+            await asyncio.to_thread(repackage.check_space, folder, size)
+            compress = _flag("GAMEVAULT_REPACKAGE_COMPRESS", "false")
+
+            try:
+                await asyncio.to_thread(repackage.build, source, partial, compress)
+                await asyncio.to_thread(repackage.verify, partial, files, size)
+                partial.rename(final)
+            finally:
+                partial.unlink(missing_ok=True)
+        except repackage.RepackageError as ex:
+            await self._failed(job, str(ex))
+            return
+        except OSError as ex:
+            await self._failed(job, f"a file operation failed ({type(ex).__name__})")
+            return
+
+        listed = await self._wait_listed(gamevault, name)
+
+        state = tracking.load()
+        state["repackaged"][job["hash"]] = {
+            "status": "packed" if listed else "packed, not listed yet",
+            "archive": name,
+            "title": job["title"],
+            "time": int(time.time()),
+        }
+        tracking.save(state)
+
+        if not listed:
+            await self.notification_service.warning(
+                title="Repackaged, Not Listed Yet",
+                description=(
+                    f"**{discord.utils.escape_markdown(job['title'])}** is packed as `{name}` "
+                    f"({format_bytes(final.stat().st_size)}), but GameVault does not list it yet. "
+                    "The download was kept. Run `/gamevault reindex`, or check the folder GameVault reads."
+                ),
+            )
+            return
+
+        removed = await self._remove_source(job)
+        await self.notification_service.success(
+            title="New Version in GameVault",
+            description=(
+                f"**{discord.utils.escape_markdown(job['title'])}** `{job['tag']}` is in GameVault as "
+                f"`{name}` ({format_bytes(final.stat().st_size)}). Update it from the GameVault app. "
+                "Older versions stay.\n"
+                + ("The unpacked download was removed from qBittorrent." if removed else "The download was kept.")
+            ),
+        )
+
+    async def _wait_listed(self, gamevault: GameVaultService, name: str) -> bool:
+        """Wait until GameVault lists `name`; one re-index is asked for after the first miss."""
+        asked = False
+
+        for attempt in range(self.LISTED_TRIES):
+            try:
+                library = await gamevault.library()
+            except GameVaultError:
+                library = []
+
+            if any(os.path.basename(update_engine.game_path(g)) == name for g in library):
+                return True
+
+            if not asked:
+                asked = True
+
+                try:
+                    await gamevault.reindex()
+                except GameVaultError as ex:
+                    logger.info("[GameVault] Re-index not possible: %s", ex)
+
+            await asyncio.sleep(self.LISTED_WAIT)
+
+        return False
+
+    async def _remove_source(self, job: dict) -> bool:
+        if not _flag("GAMEVAULT_REPACKAGE_DELETE_SOURCE", "true"):
+            return False
+
+        service = QBittorrentService()
+
+        try:
+            await service.delete_torrent(job["hash"], delete_files=True)
+        except Exception as ex:
+            logger.warning("[GameVault] Removing the download failed: %s", type(ex).__name__)
+            return False
+        finally:
+            await service.close()
+
+        return True
+
+    async def _failed(self, job: dict, reason: str) -> None:
+        reason = reason.rstrip(". ")
+        state = tracking.load()
+        state["repackaged"][job["hash"]] = {"status": "failed", "error": reason[:200], "time": int(time.time())}
+        tracking.save(state)
+        logger.warning("[GameVault] Repackaging %s failed: %s", job.get("title"), reason)
+        view = RepackageView(self, job, "Try again")
+        view.message = await self.notification_service.warning(
+            title="Repackaging Failed",
+            description=(
+                f"**{discord.utils.escape_markdown(job.get('title', 'Game'))}**: {reason}.\n"
+                "The download was not touched."
+            ),
+            exempt=True,
+            view=view,
+        )

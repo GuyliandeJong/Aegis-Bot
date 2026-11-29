@@ -1,0 +1,250 @@
+"""
+Packs a finished game download into one archive GameVault can list.
+
+GameVault reads a game's version from "(v1.2.3)" in the file name and
+its release year from "(2024)", and groups files with the same title
+and year as versions of one game. So the new archive is named after the
+file you already have: the same title, year and other tags, with only
+the version replaced. The format follows what your library already uses
+(GAMEVAULT_REPACKAGE_FORMAT=auto): 7z, zip or tar.
+
+Everything here works on files and runs in a thread (a game can be
+100 GiB). The archive is written under a temporary name GameVault does
+not index and renamed when it is complete and checked, so GameVault
+never sees half a file. Nothing is deleted here.
+"""
+
+import os
+import re
+import shutil
+import subprocess
+import tarfile
+import tempfile
+import zipfile
+from pathlib import Path
+
+
+# The formats the bot can make, and what 7-Zip's program may be called.
+FORMATS = (".7z", ".zip", ".tar")
+SEVEN_ZIP = ("7z", "7zz", "7za", "7zr")
+
+# Free space needed beyond the size of the download itself.
+SPARE = 1024 ** 3
+
+PARTIAL = ".partial"
+
+
+class RepackageError(Exception):
+    """Packing stopped; the message is suitable for showing in Discord."""
+
+
+def find_7z() -> str | None:
+    for name in SEVEN_ZIP:
+        found = shutil.which(name)
+
+        if found:
+            return found
+
+    return None
+
+
+def pick_format(existing: list[str], setting: str = "auto") -> str:
+    """
+    The extension to make: the setting when it names one, else the one
+    most of `existing` (file names of this game, then of the library)
+    use among the formats the bot can make, else .zip. A 7z without
+    7-Zip installed falls back to .zip.
+    """
+    setting = (setting or "auto").strip().lower().lstrip(".")
+
+    if setting != "auto":
+        chosen = "." + setting
+
+        if chosen not in FORMATS:
+            raise RepackageError(f"GAMEVAULT_REPACKAGE_FORMAT must be auto, 7z, zip or tar, not {setting}.")
+    else:
+        counts: dict[str, int] = {}
+
+        for name in existing:
+            ext = os.path.splitext(name)[1].lower()
+
+            if ext in FORMATS:
+                counts[ext] = counts.get(ext, 0) + 1
+
+        chosen = max(counts, key=lambda e: (counts[e], e == ".7z")) if counts else ".zip"
+
+    if chosen == ".7z" and find_7z() is None:
+        if setting != "auto":
+            raise RepackageError("7z was asked for, but 7-Zip is not installed in the bot's container.")
+
+        return ".zip"
+
+    return chosen
+
+
+def version_tag(label: str) -> str:
+    """The text for "(v...)": 'v1.2.0' stays, 'build 123' becomes 'v123'."""
+    label = str(label or "").strip()
+    build = re.fullmatch(r"(?i)build[ ._]?(\d+)", label)
+
+    if build:
+        return f"v{build.group(1)}"
+
+    return label if re.fullmatch(r"(?i)v\d[\w.\-+]*", label) else "v" + re.sub(r"[^\w.\-+]", "", label)
+
+
+def new_name(existing: str | None, title: str, tag: str, ext: str) -> str:
+    """
+    The archive's name. With an existing file name its tags are kept and
+    only the version is replaced ("Hades II (2024) (v1.0.0).7z" becomes
+    "Hades II (2024) (v1.1.0).7z"); without one, "<title> (<tag>)<ext>".
+    """
+    if existing:
+        stem = os.path.splitext(os.path.basename(existing))[0]
+
+        if re.search(r"\(v[^)]+\)", stem):
+            stem = re.sub(r"\(v[^)]+\)", f"({tag})", stem, count=1)
+        else:
+            stem = f"{stem} ({tag})"
+    else:
+        stem = f"{title} ({tag})"
+
+    # One name, never a path; nothing a file system or GameVault would mind.
+    stem = re.sub(r"[\\/:*?\"<>|\x00-\x1f]", " ", stem)
+    stem = re.sub(r"\s+", " ", stem).strip(" .")
+
+    return (stem or "Game") + ext
+
+
+def source_stats(source: Path) -> tuple[int, int]:
+    """(files, bytes) of a folder or of one file."""
+    if source.is_file():
+        return 1, source.stat().st_size
+
+    files = size = 0
+
+    for folder, _dirs, names in os.walk(source):
+        for name in names:
+            path = Path(folder) / name
+
+            if path.is_symlink():
+                continue
+
+            files += 1
+            size += path.stat().st_size
+
+    return files, size
+
+
+def check_space(folder: Path, needed: int) -> None:
+    free = shutil.disk_usage(folder).free
+
+    if free < needed + SPARE:
+        raise RepackageError(
+            f"Not enough free space for the archive: {free // 1024 ** 3} GiB free, "
+            f"about {(needed + SPARE) // 1024 ** 3} GiB needed."
+        )
+
+
+def _members(source: Path):
+    """(path, name inside the archive) of every file, folders kept by name."""
+    if source.is_file():
+        yield source, source.name
+        return
+
+    for folder, _dirs, names in os.walk(source):
+        for name in sorted(names):
+            path = Path(folder) / name
+
+            if not path.is_symlink():
+                yield path, str(path.relative_to(source.parent))
+
+
+def build(source: Path, target: Path, compress: bool = False) -> None:
+    """
+    Write `target` (a path ending in .7z, .zip or .tar, plus PARTIAL)
+    from `source`. Without `compress` files are stored as they are:
+    games are already compressed and it is much faster.
+    """
+    kind = Path(str(target)[: -len(PARTIAL)] if str(target).endswith(PARTIAL) else target).suffix.lower()
+
+    if kind == ".zip":
+        method = zipfile.ZIP_DEFLATED if compress else zipfile.ZIP_STORED
+
+        with zipfile.ZipFile(target, "w", compression=method, allowZip64=True) as archive:
+            for path, name in _members(source):
+                archive.write(path, name)
+    elif kind == ".tar":
+        with tarfile.open(target, "w") as archive:
+            for path, name in _members(source):
+                archive.add(path, arcname=name, recursive=False)
+    elif kind == ".7z":
+        program = find_7z()
+
+        if program is None:
+            raise RepackageError("7-Zip is not installed in the bot's container.")
+
+        level = "-mx=5" if compress else "-mx=0"
+
+        # The files are listed one per line, so the same files go in as
+        # for zip and tar (no links) and odd names are never read as
+        # wildcards (-spd).
+        with tempfile.NamedTemporaryFile("w", suffix=".lst", delete=False, encoding="utf-8") as listing:
+            for _path, name in _members(source):
+                listing.write(name + "\n")
+
+        try:
+            done = subprocess.run(
+                [program, "a", "-t7z", level, "-bd", "-y", "-spd", str(target), "@" + listing.name],
+                cwd=str(source.parent),
+                capture_output=True,
+                text=True,
+            )
+        finally:
+            os.unlink(listing.name)
+
+        if done.returncode != 0:
+            raise RepackageError(f"7-Zip failed (exit {done.returncode}).")
+    else:
+        raise RepackageError(f"Cannot make a {kind or 'file without an extension'}.")
+
+
+def verify(target: Path, files: int, size: int) -> None:
+    """Raise unless the archive holds every file at its full size."""
+    kind = Path(str(target)[: -len(PARTIAL)] if str(target).endswith(PARTIAL) else target).suffix.lower()
+
+    if kind == ".zip":
+        with zipfile.ZipFile(target) as archive:
+            infos = [i for i in archive.infolist() if not i.is_dir()]
+            found, total = len(infos), sum(i.file_size for i in infos)
+    elif kind == ".tar":
+        with tarfile.open(target) as archive:
+            infos = [m for m in archive.getmembers() if m.isfile()]
+            found, total = len(infos), sum(m.size for m in infos)
+    elif kind == ".7z":
+        program = find_7z()
+        tested = subprocess.run([program, "t", "-bd", str(target)], capture_output=True, text=True)
+
+        if tested.returncode != 0:
+            raise RepackageError("The 7z archive did not pass its own test.")
+
+        listed = subprocess.run([program, "l", "-slt", "-bd", str(target)], capture_output=True, text=True).stdout
+        # After the header's "----------" every entry is a block of "Key = value" lines.
+        body = listed.split("\n----------\n", 1)[-1]
+        found = total = 0
+
+        for block in body.split("\n\n"):
+            # Folders say so in "Folder = +" (7-Zip before 21) or "Attributes = D...".
+            if "Path = " not in block or "Folder = +" in block or re.search(r"^Attributes = D", block, re.M):
+                continue
+
+            match = re.search(r"^Size = (\d+)$", block, re.M)
+            found += 1
+            total += int(match.group(1)) if match else 0
+    else:
+        raise RepackageError("Unknown archive type.")
+
+    if found != files or total != size:
+        raise RepackageError(
+            f"The archive holds {found} file(s) and {total} bytes, the download has {files} and {size}."
+        )

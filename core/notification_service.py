@@ -379,8 +379,15 @@ class NotificationService:
         *,
         fields: list[tuple[str, str, bool]] | None = None,
         content: str | None = None,
+        exempt: bool = False,
+        view: discord.ui.View | None = None,
     ):
-        """Send a warning notification."""
+        """
+        Send a warning notification, optionally with buttons.
+
+        `exempt` posts it during maintenance and quiet hours too, which
+        a warning with buttons needs: a held message loses its buttons.
+        """
 
         return await self._send(
             title=title,
@@ -389,6 +396,8 @@ class NotificationService:
             fields=fields,
             content=content,
             level="warning",
+            exempt=exempt,
+            view=view,
         )
 
     async def critical(

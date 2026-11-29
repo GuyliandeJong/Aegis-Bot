@@ -167,7 +167,7 @@ class UpdateMonitor(BaseMonitor):
         for check in fresh:
             for candidate in check.candidates:
                 tracking.mark_announced(
-                    state, check.key, update_engine.release_key(candidate.result)
+                    state, check.key, update_engine.release_key(candidate.result), check.title
                 )
 
         shown = fresh[:MAX_LISTED]

@@ -13,6 +13,7 @@ MODULE = Module(
     monitors=(
         "modules.gamevault.library_monitor:LibraryMonitor",
         "modules.gamevault.update_monitor:UpdateMonitor",
+        "modules.gamevault.repackage_monitor:RepackageMonitor",
     ),
     startup_checks="modules.gamevault.checks:checks",
 )

@@ -16,6 +16,7 @@ The state file keeps the pins and mutes, which releases were announced
 
 import json
 import os
+import time
 
 from config.paths import DATA_DIR
 from utils.logger import logger
@@ -28,7 +29,9 @@ DEFAULT_STATES = "PLAYING,INFINITE,ABORTED_TEMPORARY".split(",")
 
 
 def _empty() -> dict:
-    return {"modes": {}, "games": {}, "last_run": 0}
+    # "offered": hashes the bot offered to repackage; "repackaged":
+    # {hash: {"status", ...}} for every download it packed or failed on.
+    return {"modes": {}, "games": {}, "last_run": 0, "offered": [], "repackaged": {}}
 
 
 def load() -> dict:
@@ -118,9 +121,15 @@ def announced(state: dict, key: str) -> set[str]:
     return set(state["games"].get(key, {}).get("announced", []))
 
 
-def mark_announced(state: dict, key: str, release_key: str) -> None:
+def mark_announced(state: dict, key: str, release_key: str, title: str = "") -> None:
     game = state["games"].setdefault(key, {})
     seen = game.setdefault("announced", [])
+
+    # A download that finishes after this is probably the update.
+    game["announced_at"] = int(time.time())
+
+    if title:
+        game["title"] = title
 
     if release_key not in seen:
         seen.append(release_key)

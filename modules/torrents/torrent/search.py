@@ -45,6 +45,9 @@ class Ranked(list):
     # Releases left out because they are listed under another category.
     other = 0
 
+    # Releases left out of a Movies or Series search as DCP rips.
+    dcp = 0
+
     # Releases left out of a Music search because they are not lossless.
     not_lossless = 0
 
@@ -461,6 +464,13 @@ class TorrentSearchMixin:
         "hdtc",
     }
 
+    # A DCPRip is made from a cinema's digital projection package: a
+    # cinema release, not a home release. "DCP.Rip" is two words.
+    DCP_TERMS = {
+        "dcprip",
+        "dcp",
+    }
+
     SEARCH_STOP_WORDS = {
         "a",
         "an",
@@ -678,6 +688,18 @@ class TorrentSearchMixin:
         """
         return bool(
             (cls.REJECTED_TERMS & cls._search_tokens(title))
+            - cls._search_tokens(query)
+        )
+
+    @classmethod
+    def _is_dcp_rip(cls, title, query):
+        """
+        Whether a release is a DCP rip (DCPRip, DCP.Rip, DCP).
+
+        A word of the search itself never counts, as for cam releases.
+        """
+        return bool(
+            (cls.DCP_TERMS & cls._search_tokens(title))
             - cls._search_tokens(query)
         )
 
@@ -1871,6 +1893,31 @@ class TorrentSearchMixin:
                     query,
                 )
 
+        # DCP rips are never offered for films or series either.
+        dcp = 0
+
+        if category_preferences.get(
+            "reject_dcp_rips",
+            category in ("Movies", "Series"),
+        ):
+            kept = [
+                result
+                for result in results
+                if not self._is_dcp_rip(
+                    result.get("title"),
+                    query,
+                )
+            ]
+            dcp = len(results) - len(kept)
+            results = kept
+
+            if dcp:
+                logger.info(
+                    "[TorrentSearch] Hid %d DCP rip(s) for '%s'.",
+                    dcp,
+                    query,
+                )
+
         # Releases listed under another kind of content (games and
         # music in a Movies search, adult releases anywhere) are left
         # out too.
@@ -2021,6 +2068,7 @@ class TorrentSearchMixin:
             ]
         )
         ranked_results.hidden = hidden
+        ranked_results.dcp = dcp
         ranked_results.other = other
         ranked_results.also_searched = also_searched
         ranked_results.not_lossless = not_lossless
@@ -2060,6 +2108,7 @@ class TorrentSearchMixin:
             )[:self.MAX_RESULTS]
         )
         merged.hidden = getattr(results, "hidden", 0)
+        merged.dcp = getattr(results, "dcp", 0)
         merged.other = getattr(results, "other", 0)
 
         embed = self._build_search_embed(
@@ -2353,13 +2402,14 @@ class TorrentSearchMixin:
 
             hidden = getattr(ranked_results, "hidden", 0)
             other = getattr(ranked_results, "other", 0)
+            dcp = getattr(ranked_results, "dcp", 0)
             not_lossless = getattr(ranked_results, "not_lossless", 0)
 
             view = WatchlistAddView(
                 interaction.user.id,
                 query,
                 category,
-                hidden=hidden + other + not_lossless,
+                hidden=hidden + other + dcp + not_lossless,
                 reveal=self._reveal_button(
                     query,
                     category,
@@ -2369,7 +2419,7 @@ class TorrentSearchMixin:
                 ),
             )
 
-            if hidden or other or not_lossless:
+            if hidden or other or dcp or not_lossless:
                 parts = []
 
                 if other:
@@ -2379,6 +2429,9 @@ class TorrentSearchMixin:
 
                 if hidden:
                     parts.append(f"{hidden} cam or telesync")
+
+                if dcp:
+                    parts.append(f"{dcp} DCP rip{'s' if dcp != 1 else ''}")
 
                 if not_lossless:
                     parts.append(f"{not_lossless} not lossless")

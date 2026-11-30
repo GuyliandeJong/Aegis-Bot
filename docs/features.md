@@ -304,14 +304,19 @@ release carries Torznab category numbers from its indexer (2xxx movies,
   `CAMRip`, `HDCAM`, `HDTS`, `HDTC`, `TS` and `TELESYNC`. A word of the
   search itself is never counted: looking for the film "Cam" still
   finds it. PC, Series and Music are not filtered for these.
+- **DCP rips are hidden for Movies and Series.** A DCPRip is made from a
+  cinema's digital projection package, so it is a cinema release and not
+  a home release. Words such as `DCPRip`, `DCP.Rip` and `DCP` count, as
+  whole words only, and a word of the search itself is never counted.
+  PC and Music are not filtered for this.
 
 The footer of the results says how many were hidden. When nothing is
 left, the message says why ("Hidden: 2 listed under another category,
-1 cam or telesync") and offers **Watch for it**.
+1 cam or telesync, 2 DCP rips") and offers **Watch for it**.
 
 In `config/torrent_preferences.json`, `reject_low_quality` (cam,
-Movies only) and `hide_other_kinds` (per category) under a category
-turn each filter off; a copy of the file in `data/` overrides the
+Movies only), `reject_dcp_rips` (Movies and Series by default) and
+`hide_other_kinds` (per category) under a category turn each filter off; a copy of the file in `data/` overrides the
 default. The bot's log says what was hidden and under which category
 numbers (`Hid N Movies result(s) ... listed under other categories`).
 How an indexer maps its own categories decides what is hidden: Jackett's

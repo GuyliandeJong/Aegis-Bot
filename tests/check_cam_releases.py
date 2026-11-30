@@ -1,4 +1,4 @@
-"""Cam and telesync releases are never offered for movies (kept for PC), a word of the search is never counted as one, a search with only such releases says so and offers the watchlist, every result list has a button to watch for a better release, and the watchlist ignores releases the person already saw."""
+"""Cam and telesync releases, and DCP rips, are never offered for movies (kept for PC; DCP rips are hidden for series too), a word of the search is never counted as one, a search with only such releases says so and offers the watchlist, every result list has a button to watch for a better release, and the watchlist ignores releases the person already saw."""
 import asyncio
 import logging
 import os
@@ -113,6 +113,40 @@ async def filtering():
     SM.TorrentSearchMixin._load_preferences = real
 
 
+async def dcp_rips():
+    print("\n== DCP rips ==")
+    async def run(query, category, raw):
+        Cog.raw = raw
+        ranked, _errors, _query, _fallback = await Cog()._find_torrents(query, category)
+        return [r["title"] for r in ranked], getattr(ranked, "dcp", None), getattr(ranked, "hidden", None)
+    films = lambda: [release("Anora (2024) DCPRip 1080p", 1), release("Anora.2024.DCP.Rip.x264", 2), release("Anora 2024 DCP", 3),
+                     release("Anora 2024 1080p WEB-DL x265", 4), release("Anora 2024 720p WEBRip", 5), release("Anora 2024 HDCAM", 6)]
+    for category in ("Movies", "Series", "PC", "Music"):
+        shown, dcp, hidden = await run("Anora 2024", category, films())
+        print(f"  {category:6}: {len(shown)} kept | DCP rips hidden: {dcp} | cam or telesync hidden: {hidden}")
+    shown, dcp, hidden = await run("DCP 2026", "Movies", [release("DCP.2026.1080p.WEB-DL", 1), release("DCP 2026 DCPRip", 2)])
+    print("  a word of the search is not counted ('DCP' in the query):", shown, "| DCP rips hidden:", dcp)
+    shown, dcp, hidden = await run("Anora 2024", "Movies", [release("Anora 2024 1080p WEB-DL x265", 1), release("Anora.2024.dcpripped.edition.1080p", 2), release("Anora 2024 dcpx", 3)])
+    print("  only the whole word counts:", shown, "| DCP rips hidden:", dcp)
+    prefs = Cog()._load_preferences()
+    real = SM.TorrentSearchMixin._load_preferences
+    SM.TorrentSearchMixin._load_preferences = lambda self: {**prefs, "categories": {**prefs["categories"], "Movies": {**prefs["categories"]["Movies"], "reject_dcp_rips": False}}}
+    shown, dcp, hidden = await run("Anora 2024", "Movies", films())
+    print("  reject_dcp_rips false:", len(shown), "kept | DCP rips hidden:", dcp)
+    SM.TorrentSearchMixin._load_preferences = real
+    shown, dcp, hidden = await run("Anora 2024", "Movies", films())
+    print("  an older preferences file without the key:", len(shown), "kept | DCP rips hidden:", dcp)
+
+    print("\n== a search that finds only DCP rips ==")
+    Cog.raw = [release("Anora (2024) DCPRip 1080p", 1), release("Anora 2024 DCP.Rip", 2)]
+    i = Inter(); await Cog()._search(i, query="Anora 2024", category="Movies")
+    print("  message:", last(i)["content"].replace("\n", " | "))
+    Cog.raw = [release("Anora (2024) DCPRip 1080p", 1), release("Anora 2024 HDCAM", 2), release("Anora 2024 TS", 3)]
+    i = Inter(); await Cog()._search(i, query="Anora 2024", category="Movies")
+    print("  with cam releases too:", last(i)["content"].split("\n")[0])
+    for e in W.all_entries(): W.remove(e["id"])
+
+
 async def only_cams():
     print("\n== a search that finds only cam releases ==")
     Cog.raw = [release("Resident Evil (2026) camrip.1080p", 1), release("Resident Evil 2026 HDCAM", 2), release("Resident Evil 2026 TS", 3)]
@@ -176,6 +210,7 @@ async def watch_button():
 
 async def main():
     await filtering()
+    await dcp_rips()
     await only_cams()
     await watch_button()
 

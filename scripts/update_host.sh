@@ -414,8 +414,11 @@ while [ "$waited" -lt "$READY_TIMEOUT" ]; do
             changed="🔄 Updated: $(code "$branch") $(code "$before") → $(code "$after")"
         fi
 
-        origin="$(git ls-remote --heads origin 2>/dev/null | sed -n 's|.*\trefs/heads/||p' \
-            | grep -E '^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$' | head -n 15)"
+        # The branches on origin that are not merged into main: a merged
+        # one is done and only clutters the list. Read from the
+        # remote-tracking refs the fetch above refreshed (and pruned).
+        origin="$(git for-each-ref --no-merged origin/main --format='%(refname:strip=3)' refs/remotes/origin 2>/dev/null \
+            | grep -v '^HEAD$' | grep -E '^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$' | head -n 15)"
         others=""
 
         for name in $origin; do others="$others $(code "$name")"; done
@@ -429,7 +432,7 @@ $by_line
 
 🌿 **Branches**
 $(allowed_line)
-On origin:${others:- none found}
+Not merged yet:${others:- none}
 
 🏁 **Update finished** — $(code "$branch") is running."
 

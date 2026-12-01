@@ -35,7 +35,8 @@ while [ "$1" = "-c" ]; do shift 2; done
 case "$1" in
   rev-parse) if [ -f "$WORK/pulled" ]; then echo "${AFTER:-def5678}"; else echo "${BEFORE:-abc1234}"; fi ;;
   fetch) [ "${FAIL:-}" = fetch ] && { echo "fatal: unable to access 'https://example.test/r.git'"; [ -n "${EVIL:-}" ] && echo "$EVIL"; exit 1; }; exit 0 ;;
-  ls-remote) [ "${FAIL:-}" = ls-remote ] && exit 2; [ -n "${HEADS:-}" ] && printf '%b' "$HEADS"; exit 0 ;;
+  ls-remote) [ "${FAIL:-}" = ls-remote ] && exit 2; exit 0 ;;
+  for-each-ref) [ -n "${UNMERGED:-}" ] && printf '%b' "$UNMERGED"; exit 0 ;;
   show-ref) [ "${LOCAL_BRANCH:-yes}" = yes ] && exit 0; exit 1 ;;
   switch) [ "${FAIL:-}" = switch ] && { echo "error: Your local changes would be overwritten"; exit 1; }; exit 0 ;;
   pull) [ "${FAIL:-}" = pull ] && { echo "fatal: Not possible to fast-forward"; exit 1; }; touch "$WORK/pulled"; exit 0 ;;
@@ -341,13 +342,17 @@ def main():
 
     print("\n== the branches in the finished message ==")
     p = P(branches="main,feature/new-thing"); p.request(id="1700000910-branches0")
-    heads = "aaa\\trefs/heads/main\nbbb\\trefs/heads/feature/new-thing\nccc\\trefs/heads/fix/other\nddd\\trefs/heads/bad name\neee\\trefs/heads/we\"ird\nfff\\trefs/heads/-x\n"
-    result, calls, hooks = p.run(HEADS=heads)
+    unmerged = "feature/new-thing\nfix/other\nHEAD\nbad name\nwe\"ird\n-x\n"
+    result, calls, hooks = p.run(UNMERGED=unmerged)
     lines = embeds(hooks)[-1]["description"].split("\n")
-    print("  allowed:", [l for l in lines if l.startswith("Allowed")][0], "| on origin:", [l for l in lines if l.startswith("On origin")][0])
+    print("  allowed:", [l for l in lines if l.startswith("Allowed")][0], "| not merged:", [l for l in lines if l.startswith("Not merged")][0])
+    print("  asked git for the branches not merged into origin/main:", [c.split("fsmonitor=false ")[1] for c in calls if "for-each-ref" in c])
     p = P(); p.request(id="1700000911-branches1")
     result, calls, hooks = p.run()
-    print("  none found on origin:", [l for l in embeds(hooks)[-1]["description"].split("\n") if l.startswith("On origin")][0])
+    print("  nothing unmerged:", [l for l in embeds(hooks)[-1]["description"].split("\n") if l.startswith("Not merged")][0])
+    p = P(); p.request(id="1700000912-branches2")
+    result, calls, hooks = p.run(UNMERGED="".join(f"b{n}\\n" for n in range(30)))
+    print("  at most fifteen listed:", embeds(hooks)[-1]["description"].count("`b"))
 
     print("\n== one message that is edited ==")
     (WORK / "messages").unlink(missing_ok=True)

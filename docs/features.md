@@ -1311,7 +1311,8 @@ password, no `ds`). It posts the start and the result through a Discord
 webhook as embeds: blue when it starts, green with the code change, the
 restart time and the branches when it is done, red with the reason and
 the last log lines when it failed, amber when a request is refused. The
-branches line shows the ones `/bot update` accepts and the ones on origin.
+branches line shows the ones `/bot update` accepts and the ones on origin
+that are not merged into `main` yet.
 
 It is one message, not one per update: every event edits the message the
 previous one left, so the channel keeps a single overview. Under the
@@ -1407,7 +1408,11 @@ GitHub does not hold the reply: the refresh finishes in the background
 for the next one. A failed lookup is logged as a warning and the last
 answer is kept. The plain names in the list come first, then the matching
 branches with the most recent activity (a push, a new branch, a merge)
-first. A second API call, to the repository's activity feed, supplies the
+first, leaving out the ones already merged into `main` (GitHub's compare
+call says so per branch; the answers are kept for an hour for a merged
+branch and ten minutes for an open one, a few asked per refresh, and a
+refused call hides nothing). A plain name in the list always stays, and a
+merged branch can still be typed. A second API call, to the repository's activity feed, supplies the
 dates; branches older than its last 100 events are listed after the
 dated ones, by name. Without GitHub, or when the lookup fails, it falls
 back to the project's own git files, which the host script refreshes with

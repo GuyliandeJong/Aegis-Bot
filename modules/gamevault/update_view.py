@@ -45,7 +45,11 @@ def describe(check, auto: str = "") -> str:
 
 
 class UpdatesView(ExpiringView):
-    """Show the releases of a game, or stop tracking it."""
+    """
+    Buttons under an update announcement: show the releases of a game
+    (the normal PC search) or stop following it. One game gets two
+    buttons; several games get a pair each, named after the game.
+    """
 
     def __init__(self, bot, checks: list):
         # Long enough to see it the next morning.
@@ -53,24 +57,34 @@ class UpdatesView(ExpiringView):
 
         self.bot = bot
         self.message = None
-        # The option values are positions: a game's key can be longer
-        # than the 100 characters Discord allows in a value.
-        self.games = {str(i): check for i, check in enumerate(checks[:25])}
-        options = [
-            discord.SelectOption(label=check.title[:100] or "Game", value=position)
-            for position, check in self.games.items()
-        ]
+        self.games = {str(i): check for i, check in enumerate(checks[:MAX_LISTED])}
+        single = len(self.games) == 1
 
-        show = discord.ui.Select(placeholder="Show the releases of...", options=options)
-        show.callback = self._show
-        self.add_item(show)
+        for position, check in self.games.items():
+            name = check.title[:28]
+            show = discord.ui.Button(
+                label="Show the releases" if single else f"Releases: {name}"[:80],
+                style=discord.ButtonStyle.success,
+            )
+            show.callback = self._callback(self._show, position)
+            self.add_item(show)
 
-        mute = discord.ui.Select(placeholder="Stop tracking...", options=options)
-        mute.callback = self._mute
-        self.add_item(mute)
+            mute = discord.ui.Button(
+                label="Stop tracking" if single else f"Stop: {name}"[:80],
+                style=discord.ButtonStyle.secondary,
+            )
+            mute.callback = self._callback(self._mute, position)
+            self.add_item(mute)
 
-    async def _show(self, interaction: discord.Interaction):
-        check = self.games[interaction.data["values"][0]]
+    @staticmethod
+    def _callback(handler, position: str):
+        async def call(interaction: discord.Interaction):
+            await handler(interaction, position)
+
+        return call
+
+    async def _show(self, interaction: discord.Interaction, position: str):
+        check = self.games[position]
         cog = self.bot.get_cog("Torrent")
 
         if cog is None:
@@ -82,14 +96,14 @@ class UpdatesView(ExpiringView):
         # The normal PC search, with its buttons and approvals.
         await cog._search(interaction, query=check.searched, category="PC")
 
-    async def _mute(self, interaction: discord.Interaction):
+    async def _mute(self, interaction: discord.Interaction, position: str):
         if not _is_admin(interaction.user):
             await interaction.response.send_message(
                 "Only administrators can change what is tracked.", ephemeral=True
             )
             return
 
-        check = self.games[interaction.data["values"][0]]
+        check = self.games[position]
         state = tracking.load()
         tracking.set_mode(state, check.key, "ignored")
         tracking.save(state)

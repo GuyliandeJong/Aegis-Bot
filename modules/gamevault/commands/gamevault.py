@@ -9,7 +9,7 @@
     /gamevault track <game>   follow a game's updates, whatever its play state
     /gamevault untrack <game> stop following it (always wins)
     /gamevault tracking       which games are followed, and why
-    /gamevault updates [game] look for newer releases now
+    /gamevault updates <game> look for newer releases of one game now
 
 Reads use the GameVault user behind GAMEVAULT_API_KEY; the replies are
 private. Re-indexing needs that user to be an administrator in
@@ -38,9 +38,6 @@ from utils.logger import logger
 GAME_EMOJI = "🎮"
 SHOWN = 10
 
-# More followed games than this are not checked in one reply: Discord
-# gives 15 minutes, and a game takes five to twenty seconds.
-MAX_NOW = 40
 
 
 def _is_admin(user) -> bool:
@@ -422,10 +419,10 @@ class GameVaultCog(commands.Cog):
 
     @gamevault.command(
         name="updates",
-        description="Look for newer releases of one game, or of all followed games, now.",
+        description="Look for newer releases of a game now.",
     )
-    @app_commands.describe(game="One game; leave empty for every followed game (takes minutes).")
-    async def updates(self, interaction: discord.Interaction, game: str | None = None):
+    @app_commands.describe(game="The game, as listed in GameVault.")
+    async def updates(self, interaction: discord.Interaction, game: str):
         if not await self._admin_only(interaction):
             return
 
@@ -436,41 +433,21 @@ class GameVaultCog(commands.Cog):
             return
 
         await interaction.response.defer(ephemeral=True)
-        keys = None
 
-        if not game:
-            try:
-                _entries, tracked, _state = await update_monitor.load_tracked()
-            except GameVaultError as ex:
-                await interaction.followup.send(str(ex), ephemeral=True)
-                return
+        try:
+            key = self._find(await self._library(), game)
+        except GameVaultError as ex:
+            await interaction.followup.send(str(ex), ephemeral=True)
+            return
 
-            if len(tracked) > MAX_NOW:
-                await interaction.followup.send(
-                    f"{len(tracked)} games are followed, too many to check in one reply "
-                    f"(about {len(tracked) * 10 // 60} minutes; Discord allows 15). "
-                    "Name one game, or let the weekly check do them in the background.",
-                    ephemeral=True,
-                )
-                return
+        if key is None:
+            await interaction.followup.send(
+                f"No single game in GameVault matches `{discord.utils.escape_markdown(game)[:80]}`.",
+                ephemeral=True,
+            )
+            return
 
-            keys = list(tracked)
-
-        if game:
-            try:
-                key = self._find(await self._library(), game)
-            except GameVaultError as ex:
-                await interaction.followup.send(str(ex), ephemeral=True)
-                return
-
-            if key is None:
-                await interaction.followup.send(
-                    f"No single game in GameVault matches `{discord.utils.escape_markdown(game)[:80]}`.",
-                    ephemeral=True,
-                )
-                return
-
-            keys = [key]
+        keys = [key]
 
         try:
             checks, _entries, _torrents, _tracked = await update_monitor.collect(keys)
@@ -481,18 +458,13 @@ class GameVaultCog(commands.Cog):
         found = [check for check in checks if check.candidates]
         blocks = [describe(check) for check in found[:10]]
 
-        if game and checks:
-            # One game: always say what was looked at, even when nothing is newer.
-            one = checks[0]
-            blocks.append(
-                f"Searched `{one.searched}`: {one.matched} matching release(s)"
-                + (f", search failed ({one.error})" if one.error else "")
-                + f". You have: {one.have.describe()} (from {one.source})."
-            )
-        elif not found:
-            blocks.append(f"Checked {len(checks)} game(s): no newer release found.")
-        else:
-            blocks.append(f"Checked {len(checks)} game(s); {len(found)} with something newer.")
+        # Always say what was looked at, even when nothing is newer.
+        one = checks[0]
+        blocks.append(
+            f"Searched `{one.searched}`: {one.matched} matching release(s)"
+            + (f", search failed ({one.error})" if one.error else "")
+            + f". You have: {one.have.describe()} (from {one.source})."
+        )
 
         view = UpdatesView(self.bot, found) if found else None
         await interaction.followup.send(

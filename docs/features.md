@@ -1012,8 +1012,8 @@ Every `GAMEVAULT_UPDATE_DAYS` days (default 7) the bot searches Jackett
 (the PC category, the same search as `/torrent search`) for each game it
 follows and posts "Game Updates Available": the game, the version you
 have, the best release (its version, size, uploader and seeders) and two
-menus, one to open the normal search for that game and one to stop
-following it. Each release is announced once; a better one that appears
+buttons per game, one to open the normal search for that game and one to
+stop following it. Each release is announced once; a better one that appears
 later is announced again. The message is a scheduled report, so quiet
 hours do not hold it.
 
@@ -1026,10 +1026,12 @@ Which games are followed:
 - `/gamevault untrack` mutes a game and always wins;
 - with no `GAMEVAULT_TRACK_USER`, only pinned games are followed.
 
-`/gamevault tracking` lists them and why. `/gamevault updates` looks now:
-for one game (suggestions as you type, an answer in a minute) or for all
-followed games (about five to ten seconds per game). These commands are
-for administrators.
+`/gamevault tracking` lists them and why. `/gamevault updates <game>`
+looks now for one game: the game is a required option with suggestions
+as you type, and the answer takes up to a minute. It shows what it
+searched and found even when nothing is newer, and has the same two
+buttons. The followed games as a whole are only checked by the weekly
+check. These commands are for administrators.
 
 How "newer" is decided, because most packed games are named `(v1.0.0)`,
 which is a placeholder and not a version:

@@ -1038,9 +1038,17 @@ which is a placeholder and not a version:
   your qBittorrent, the name of that torrent: a real version
   (`v1.2.3`, `1.5.2194.8`), else a build number (`Build 20598772`, GOG's
   `(81108)`), else "no version known".
-- Only like is compared with like. A version or build that is higher than
-  yours is an **update**; one that is the same or lower never counts,
-  whatever its date.
+- Only like is compared with like. A version of the same kind and the
+  same number of parts, or a build, that is higher than yours is an
+  **update**; one that is the same or lower never counts, whatever its
+  date. A date-style version (`v2026.08.20`) is never compared with a
+  version, and neither are versions of another length (`1.03` against
+  `1.0.20385`): those can only be "possibly newer", never an update.
+  A shorter version that is not above yours when padded with zeros (`1.4`
+  against `1.5.2194.8`) is ignored.
+- Console releases (`[PS4]`, `Xbox`, `Switch`, `NSW` and a few more) are
+  left out, since they are not the Windows game; a word of the search
+  itself is never counted.
 - With nothing comparable, a release published after your baseline that
   names a version or build is **possibly newer**. The baseline is the day
   the matching qBittorrent download was added, else the date of the file,

@@ -86,6 +86,26 @@ def parse_date(text) -> datetime | None:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
 
+def scheme(version: tuple) -> str:
+    """
+    "date" for 2026.08.20 style versions (a year, then a month), else
+    "version". The two are never compared with each other.
+    """
+    if len(version) >= 2 and 1990 <= version[0] <= 2100 and 1 <= version[1] <= 12:
+        return "date"
+
+    return "version"
+
+
+def comparable(have: tuple, other: tuple) -> bool:
+    """
+    Whether two versions can be put in order: the same kind (not a date
+    against a version) and the same number of parts. 1.0.20385 and 1.03
+    are not the same sort of number, so 1.03 is not "higher".
+    """
+    return len(have) == len(other) and scheme(have) == scheme(other)
+
+
 def have_version(names: list[str]) -> Have:
     """
     The best version, else build, the given names carry. Names are file
@@ -112,16 +132,38 @@ def have_version(names: list[str]) -> Have:
     return Have("none", None)
 
 
+def comparable_to(have: Have, version: tuple) -> bool:
+    return have.kind == "version" and comparable(have.value, version)
+
+
+def not_higher(have: Have, version: tuple) -> bool:
+    """
+    A version with another number of parts that is certainly not higher:
+    padded with zeros it is not above yours (1.4 against 1.5.2194.8). One
+    that would be above is unclear (1.03 against 1.0.20385) and says
+    nothing.
+    """
+    if have.kind != "version" or scheme(version) != scheme(have.value) or len(version) == len(have.value):
+        return False
+
+    size = max(len(version), len(have.value))
+    pad = lambda v: tuple(v) + (0,) * (size - len(v))
+
+    return pad(version) <= pad(have.value)
+
+
 def assess(have: Have, baseline: datetime | None, results: list[dict]) -> list[Candidate]:
     """
     The releases that look newer than what you have, best first.
 
-    - "update": the release names a version (or build) of the same kind
-      as yours and it is higher.
+    - "update": the release names a version of the same kind and length
+      as yours (see comparable()) or a build, and it is higher.
     - "newer": nothing comparable, but it was published after the
       baseline and names a version or build. A release with the same or
       a lower comparable version is never newer, whatever its date: it
-      is a re-upload.
+      is a re-upload. A version of another kind (a date against a
+      version, 1.03 against 1.0.20385) is not comparable, so it can only
+      be "newer", never an "update".
 
     Best first: updates before newer, then the highest version, then the
     most seeders, then the latest date.
@@ -133,14 +175,20 @@ def assess(have: Have, baseline: datetime | None, results: list[dict]) -> list[C
         top_version = max(versions) if versions else None
         top_build = max(builds) if builds else None
         date = parse_date(result.get("publish_date"))
-        comparable = False
+        ordered = False
         higher = False
 
-        if have.kind == "version" and top_version is not None:
-            comparable = True
+        # The highest version of the same kind and length as yours.
+        same = [v for v in versions if comparable_to(have, v)]
+
+        if have.kind == "version" and same:
+            top_version = max(same)
+            ordered = True
             higher = top_version > have.value
+        elif have.kind == "version" and versions and all(not_higher(have, v) for v in versions):
+            ordered = True
         elif have.kind == "build" and top_build is not None:
-            comparable = True
+            ordered = True
             higher = top_build > have.value[0]
 
         # With only a placeholder to go by, a release called v1.0.0 is
@@ -154,7 +202,7 @@ def assess(have: Have, baseline: datetime | None, results: list[dict]) -> list[C
 
         if higher:
             confidence = "update"
-        elif comparable or same_placeholder:
+        elif ordered or same_placeholder:
             continue
         elif baseline and date and date > baseline and (versions or builds):
             confidence = "newer"

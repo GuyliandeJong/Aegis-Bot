@@ -105,6 +105,12 @@ async def main(limit: int, followed_only: bool) -> None:
     for name, count in sorted(totals.items()):
         print(f"  {name}: {count}")
 
+    unmatched = [c for c in checks if not c.matched and not c.error]
+    print(f"games where nothing matched ({len(unmatched)}; searched text and how many releases came back):")
+
+    for check in unmatched[:25]:
+        print(f"  {check.title[:40]:40} searched {check.searched[:34]!r:36} releases {check.found}")
+
     print("games with something newer (up to 40):")
 
     for line in lines[:40]:
@@ -114,4 +120,12 @@ async def main(limit: int, followed_only: bool) -> None:
 if __name__ == "__main__":
     argv = sys.argv
     limit = int(argv[argv.index("--limit") + 1]) if "--limit" in argv else 0
-    asyncio.run(main(limit, "--followed" in argv))
+    async def run() -> None:
+        try:
+            await main(limit, "--followed" in argv)
+        finally:
+            from modules.torrents.qbittorrent_service import QBittorrentService
+
+            await QBittorrentService.shutdown()
+
+    asyncio.run(run())

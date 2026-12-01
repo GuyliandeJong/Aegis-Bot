@@ -55,7 +55,7 @@ RELEASES = {
     "Final Fantasy XVI": [release("Final.Fantasy.XVI.Complete.Edition.v1.2.0-InsaneRamZes"), release("Final.Fantasy.XVI.v1.0.0-Group"), release("Final Fantasy XV Windows Edition", seeders=99), release("Final.Fantasy.XVI.v1.3.0-Dead", seeders=0)],
     "Moonstone Island": [release("Moonstone Island Build 99999 [GOG]", seeders=3), release("Moonstone Island v1.4.0-Group")],
     "Hades II": [release("Hades II v1.1.0-Group", date="2026-11-20")],
-    "Stoneshard": [release("Stoneshard v0.9.1-Group"), release("Stoneshard v0.10.0-Group", date="2026-11-25")],
+    "Stoneshard": [release("Stoneshard v0.9.1-Group"), release("Stoneshard v0.10.0-Group", date="2026-11-25"), release("[PS4] Stoneshard [EUR] [Multi+RUS] [v0.11.0]", date="2026-11-27", seeders=50)],
 }
 TORRENTS = [{"name": "Final.Fantasy.XVI.Complete.Edition-InsaneRamZes", "added_on": day("2026-11-01").timestamp(), "hash": "oldhash"}]
 
@@ -140,6 +140,20 @@ async def main():
     print("  no baseline date, only comparable versions count:", [(c.confidence, c.label()) for c in V.assess(V.Have("none", None), None, results)])
     print("  best first, then seeders:", [(c.label(), c.result["seeders"]) for c in V.assess(V.Have("version", (1, 0)), base, [release("G v1.2.0-A", seeders=1), release("G v1.2.0-B", seeders=9), release("G v1.3.0-C", seeders=0)])])
 
+    print("\n== versions of another kind or length ==")
+    when = day("2026-11-01")
+    one = lambda title: release(title)
+    for have, name in [(V.Have("version", (1, 0, 20385)), "[PS4] Game [1.03]"), (V.Have("version", (1, 0, 3)), "Craftomation (v2026.08.20)"), (V.Have("version", (1, 5, 2194, 8)), "Moonstone v1.4.0"),
+                       (V.Have("version", (1, 5, 2194, 8)), "Moonstone v1.6.0"), (V.Have("version", (1, 5, 2194, 8)), "Moonstone v1.5.2194.9"), (V.Have("version", (0, 9, 1)), "Stoneshard 0.9.4.25"),
+                       (V.Have("version", (1, 0, 3)), "Game v1.0.4"), (V.Have("version", (1, 2, 0)), "Game v1.2.0"), (V.Have("version", (1, 2, 0)), "Game v1.1.9"), (V.Have("version", (2026, 8, 1)), "Game v2026.09.15")]:
+        print(f"  you have {have.describe():14} release {name:28} -> {[(c.confidence, c.label()) for c in V.assess(have, when, [one(name)])]}")
+    print("  schemes:", [V.scheme(v) for v in ((2026, 8, 20), (1, 0, 3), (2026, 13, 1), (1, 5), (2026,))], "| comparable:", [V.comparable(a, b) for a, b in (((1, 0, 3), (1, 0, 4)), ((1, 0, 3), (1, 3)), ((1, 0, 3), (2026, 8, 20)))])
+
+    print("\n== console releases ==")
+    for title, query in [("[PS4] Bomb Rush Cyberfunk [EUR] [Multi+RUS] [1.03]", "Bomb Rush Cyberfunk"), ("Bomb Rush Cyberfunk v1.0.20385-Group", "Bomb Rush Cyberfunk"), ("Hades II (Nintendo Switch) NSW", "Hades II"),
+                         ("Xbox One Game", "Game"), ("Switch Galaxy Ultra v1.2", "Switch Galaxy Ultra"), ("Game [PS5] [1.0]", "Game")]:
+        print(f"  {title[:50]:50} searching {query!r:22} -> {update_engine.is_console(title, query)}")
+
     print("\n== the library by game ==")
     entries = update_engine.group_library(GAMES)
     for key, entry in entries.items():
@@ -170,6 +184,9 @@ async def main():
     FakeJackett.fail = True
     check = await update_engine.check_entry("stoneshard", entries["stoneshard"], FakeJackett(), [], str(WORK))
     print("  the search fails:", check.error, "| candidates:", check.candidates)
+    FakeJackett.fail = False
+    check = await update_engine.check_entry("stoneshard", entries["stoneshard"], FakeJackett(), [], str(WORK))
+    print("  a console release is left out:", [x.result["title"][:30] for x in check.candidates], "| releases back:", check.found, "| matching:", check.matched)
     FakeJackett.fail = False
 
     print("\n== the weekly monitor ==")

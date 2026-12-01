@@ -122,6 +122,22 @@ def search_query(title: str) -> str:
     return re.sub(r"\s*\((?:19|20)\d{2}\)\s*$", "", pc_title(title)) or title
 
 
+# Console releases are not Windows games: "[PS4] Bomb Rush Cyberfunk
+# [1.03]" is no update of the PC game. A word of the search itself is
+# never counted, as for cam releases.
+CONSOLE_WORDS = {
+    "ps2", "ps3", "ps4", "ps5", "psp", "psvita", "vita", "xbox", "xbox360", "x360",
+    "xboxone", "xbone", "switch", "nsw", "wii", "wiiu", "3ds", "nds",
+}
+
+
+def is_console(title: str, query: str) -> bool:
+    def words(text):
+        return set(re.findall(r"[a-z0-9]+", str(text).lower()))
+
+    return bool((CONSOLE_WORDS & words(title)) - words(query))
+
+
 def release_key(result: dict) -> str:
     """A stable name for a release, to announce each only once."""
     return str(result.get("info_hash") or "").lower() or (
@@ -140,6 +156,7 @@ class Check:
     source: str
     torrent_name: str
     searched: str
+    found: int = 0
     matched: int = 0
     candidates: list = field(default_factory=list)
     error: str = ""
@@ -172,10 +189,12 @@ async def check_entry(key: str, entry: dict, jackett, torrents: list[dict], game
         check.error = "every indexer failed"
         return check
 
+    check.found = len(results)
     matching = [
         result
         for result in results
-        if pc_library.matches(entry["title"], pc_title(result.get("title", "")))
+        if not is_console(result.get("title", ""), check.searched)
+        and pc_library.matches(entry["title"], pc_title(result.get("title", "")))
     ]
     check.matched = len(matching)
 

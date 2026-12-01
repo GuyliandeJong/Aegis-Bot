@@ -3,6 +3,7 @@ import json
 from config.paths import DATA_DIR
 from core.base_monitor import BaseMonitor
 from modules.jellyfin import library_followup
+from modules.torrents import watchlist
 from modules.torrents.qbittorrent_service import QBittorrentService
 from modules.torrents.torrent_requesters import mention_for
 from utils.formatting import format_bytes, format_compact_duration
@@ -578,6 +579,19 @@ class TorrentMonitor(BaseMonitor):
                         self.notification_service,
                         torrent,
                     )
+
+                    # A title on a watchlist stays there until it has
+                    # been downloaded; now it has.
+                    for entry in watchlist.downloaded(
+                        name,
+                        str(torrent.get("category") or ""),
+                    ):
+                        logger.info(
+                            "[TorrentMonitor] '%s' is downloaded, so it "
+                            "is off the watchlist of user %s.",
+                            entry["query"],
+                            entry["user_id"],
+                        )
 
                     if completion_on > 0:
                         previous["announced_on"] = completion_on

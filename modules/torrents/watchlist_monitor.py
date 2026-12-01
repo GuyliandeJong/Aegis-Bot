@@ -19,10 +19,14 @@ class WatchlistMonitor(BaseMonitor):
     Searches Jellyfin and Jackett for every watchlist entry.
 
     Jellyfin is asked first: a title that appeared on any configured
-    server counts as found. Otherwise Jackett is searched exactly as
-    `/torrent search` does, including the broadened fallback search
-    and its relevance filter. A found entry is announced to its owner
-    and removed from the watchlist.
+    server counts as found, and is removed from the watchlist, since it
+    is there. Otherwise Jackett is searched exactly as `/torrent search`
+    does, including the broadened fallback search and its relevance
+    filter. Releases found there are announced to the owner, but the
+    entry stays on the watchlist: the releases found are remembered, so
+    only a release not seen before is announced again, and the entry is
+    removed when the title has been downloaded (the torrent monitor
+    calls watchlist.downloaded() when a matching torrent completes).
     """
 
     STATE_FILE = DATA_DIR / "watchlist_monitor_state.json"
@@ -90,7 +94,7 @@ class WatchlistMonitor(BaseMonitor):
                 await asyncio.sleep(self.PAUSE)
 
             try:
-                found = await self.look_for(searcher, entry)
+                found, keys, on_jellyfin = await self.scan(searcher, entry)
             except Exception as ex:
                 logger.warning(
                     "[Watchlist] Checking '%s' failed: %s",
@@ -99,12 +103,26 @@ class WatchlistMonitor(BaseMonitor):
                 )
                 continue
 
-            if found:
-                await self.announce(entry, found)
+            if not found:
+                continue
+
+            await self.announce(entry, found, on_jellyfin)
+
+            if on_jellyfin:
+                # It is on a server now: there is nothing left to wait for.
                 watchlist.remove(entry["id"])
+            else:
+                watchlist.mark_seen(entry["id"], keys)
 
     async def look_for(self, searcher, entry: dict) -> str | None:
         """Return a description of where the title was found, or None."""
+        return (await self.scan(searcher, entry))[0]
+
+    async def scan(self, searcher, entry: dict) -> tuple[str | None, list[str], bool]:
+        """
+        (what was found or None, the keys of every release the search
+        returned, whether it is on Jellyfin).
+        """
         if entry["category"] in {"Movies", "Series"}:
             service = JellyfinService()
 
@@ -118,7 +136,7 @@ class WatchlistMonitor(BaseMonitor):
 
             if matches:
                 servers = ", ".join(str(m.get("server")) for m in matches)
-                return f"It is on Jellyfin now: **{servers}**."
+                return f"It is on Jellyfin now: **{servers}**.", [], True
 
         results, _errors, _searched, _broadened = (
             await searcher._find_torrents(
@@ -126,6 +144,8 @@ class WatchlistMonitor(BaseMonitor):
                 entry["category"],
             )
         )
+
+        keys = [watchlist.result_key(result) for result in results]
 
         # Releases the person already saw and passed on do not count.
         seen = set(entry.get("seen") or [])
@@ -140,12 +160,14 @@ class WatchlistMonitor(BaseMonitor):
 
             return (
                 f"{len(results)} {new}torrent result"
-                f"{'s' if len(results) != 1 else ''} found."
+                f"{'s' if len(results) != 1 else ''} found.",
+                keys,
+                False,
             )
 
-        return None
+        return None, keys, False
 
-    async def announce(self, entry: dict, found: str) -> None:
+    async def announce(self, entry: dict, found: str, on_jellyfin: bool = False) -> None:
         bot = self.notification_service.bot
 
         channel = None
@@ -171,15 +193,24 @@ class WatchlistMonitor(BaseMonitor):
             entry["user_id"],
         )
 
+        if on_jellyfin:
+            outcome = (
+                f"It was on your watchlist ({entry['category']}) and has "
+                "been removed from it. Press **Show results** to search now."
+            )
+        else:
+            outcome = (
+                f"It stays on your watchlist ({entry['category']}) until "
+                "you have downloaded it; only a release you have not "
+                "seen is announced again. Press **Show results** to "
+                "search now."
+            )
+
         view.message = await channel.send(
             content=f"<@{entry['user_id']}>",
             embed=discord.Embed(
                 title=f"Found: {entry['query']}",
-                description=(
-                    f"{found}\n\nIt was on your watchlist "
-                    f"({entry['category']}) and has been removed from "
-                    "it. Press **Show results** to search now."
-                ),
+                description=f"{found}\n\n{outcome}",
                 color=discord.Color.green(),
             ),
             view=view,

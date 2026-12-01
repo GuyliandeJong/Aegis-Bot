@@ -405,12 +405,28 @@ up. Twice a day the bot looks again: first on every Jellyfin server,
 then on Jackett with the same search and filters
 as `/torrent search`. When the title turns up, the person who asked is
 mentioned in the channel they searched in, with a **Show results**
-button that runs the normal search. The title is then removed from the
-watchlist. Each person can watch up to 25 titles.
+button that runs the normal search.
+
+**The title stays on the watchlist until it is downloaded.** A scan that
+finds releases announces them once and remembers them, so the next scan
+only says something when a release it has not seen turns up. The entry
+is removed when a torrent for that title finishes downloading (whoever
+added it, and also when it was added in qBittorrent itself), or when
+the title is on a Jellyfin server, since it is there. `/torrent
+watchlist` still removes entries by hand. Each person can watch up to 25
+titles.
+
+A finished download only counts when the whole title is the same: for
+films and series the title (and the year or season, when the entry has
+one) of the release name, so downloading "Heat Wave" does not remove
+"Heat". For PC games the cleaned title (editions ignored: "Hades II"
+removes "Hades II" but not "Hades"); for music artist and album. An
+entry that is left behind by a name that does not match costs one manual
+removal; one removed by mistake would be lost silently, so matching errs
+on the side of keeping it.
 
 A new release only means one that was not in the list, not that it is
-good: judge it in **Show results**, and press the button there again to
-keep waiting.
+good: judge it in **Show results**.
 
 ### Seeding and cleanup
 

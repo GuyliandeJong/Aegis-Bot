@@ -75,6 +75,22 @@ async def watchlist_store():
     print("user 1 has    :", [e["query"] for e in W.for_user(1)])
     for e in W.for_user(1) + W.for_user(2): W.remove(e["id"])
 
+    print("\n== which downloads satisfy a watchlist entry ==")
+    cases = [("Dune Part Two", "Movies", "Dune.Part.Two.2024.1080p.WEB-DL.x265-GROUP", True), ("Dune Part Two (2024)", "Movies", "Dune.Part.Two.2024.1080p.WEB-DL", True),
+             ("Dune Part Two 2021", "Movies", "Dune.Part.Two.2024.1080p.WEB-DL", False), ("Heat", "Movies", "Heat.1995.1080p.BluRay", True), ("Heat", "Movies", "Chicago.Heat.Wave.2020.1080p", False),
+             ("Heat", "Movies", "Heat.Wave.2020.720p", False), ("Blade Runner 2049", "Movies", "Blade.Runner.2049.2017.1080p.BluRay", True), ("The Matrix", "Movies", "Matrix.1999.1080p", True),
+             ("Fallout", "Series", "Fallout.S02E03.1080p.WEB-DL", True), ("Fallout S02", "Series", "Fallout.S02E03.1080p.WEB-DL", True), ("Fallout S03", "Series", "Fallout.S02E03.1080p.WEB-DL", False),
+             ("Fallout", "Series", "Fallout.Equestria.S01E01.720p", False), ("Hades", "PC", "Hades.II-InsaneRamZes", False), ("Hades II", "PC", "Hades.II.v1.0-FitGirl", True),
+             ("Cyberpunk 2077", "PC", "Cyberpunk.2077.v2.1-GOG", True), ("Daft Punk Random Access Memories", "Music", "Daft.Punk-Random.Access.Memories-WEB-2013-GROUP", True),
+             ("Daft Punk Discovery", "Music", "Daft.Punk-Random.Access.Memories-WEB-2013-GROUP", False), ("Dune Part Two", "PC", "Dune.Part.Two.2024.1080p", True), ("", "Movies", "Anything", False)]
+    for query, category, name, expected in cases:
+        got = W.matches(query, name, category)
+        print(f"  {category:6} {query!r:36} {name[:46]!r:50} -> {got}{'' if got == expected else '   <-- EXPECTED ' + str(expected)}")
+    W.add("Dune Part Two", "Movies", 1, 55); W.add("Dune Part Two", "Movies", 2, 56); W.add("Dune Part Two", "Series", 1, 55); W.add("Heat", "Movies", 1, 55)
+    print("  a finished download removes the entry of everyone waiting for it:", [(e["query"], e["category"], e["user_id"]) for e in W.downloaded("Dune.Part.Two.2024.1080p.WEB-DL.x265", "Movies")])
+    print("  left:", [(e["query"], e["category"]) for e in W.all_entries()], "| nothing matches:", W.downloaded("Something.Else.2020.1080p", "Movies"))
+    for e in W.all_entries(): W.remove(e["id"])
+
 
 class Cog(SM.TorrentSearchMixin, WV.TorrentWatchlistMixin):
     found = {}
@@ -126,7 +142,24 @@ async def monitor():
     searched.clear(); await mon.check(); print("12 hours later: searched", searched)
     post = channels[55].posts[-1]
     print("posted in the search channel:", post["content"], "|", post["embed"].title, "|", post["embed"].description.splitlines()[0])
+    print("what it says about the watchlist:", post["embed"].description.splitlines()[-1][:110])
     print("left on the watchlist:", [e["query"] for e in W.all_entries()])
+    entry = [e for e in W.all_entries() if e["category"] == "Movies"][0]
+    print("the releases found are remembered:", len(entry.get("seen", [])))
+    posts = len(channels[55].posts)
+    clock["t"] += 12 * 3600; await mon.check()
+    print("12 hours later, the same release -> new posts:", len(channels[55].posts) - posts, "| still listed:", [e["query"] for e in W.all_entries() if e["category"] == "Movies"])
+    Cog.found["Obscure Film 1971"] = [{"title": "Obscure.Film.1971.1080p"}, {"title": "Obscure.Film.1971.2160p"}]
+    clock["t"] += 12 * 3600; await mon.check()
+    print("a new release appears -> new posts:", len(channels[55].posts) - posts, "|", channels[55].posts[-1]["embed"].description.splitlines()[0], "| still listed:", [e["query"] for e in W.all_entries() if e["category"] == "Movies"])
+    class Jellyfin:
+        async def find_matches(self, query, category): return [{"server": "Home"}]
+        async def close(self): pass
+    saved_jf = WM.JellyfinService; WM.JellyfinService = Jellyfin
+    clock["t"] += 12 * 3600; await mon.check()
+    WM.JellyfinService = saved_jf
+    print("it is on Jellyfin -> removed:", [e["query"] for e in W.all_entries() if e["category"] == "Movies"], "|", channels[55].posts[-1]["embed"].description.splitlines()[-1][:60])
+    W.add("Obscure Film 1971", "Movies", 1, 55)
     Cog.found["Second Film"] = [{"title": "Second.Film.x"}]
     clock["t"] += 12 * 3600; await mon.check()
     print("entry without a channel -> alert channel posts:", len(channels[10].posts), channels[10].posts[-1]["content"])

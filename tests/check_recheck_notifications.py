@@ -99,4 +99,20 @@ async def main():
     print("  finished while the bot was busy ->", alerts()[-1:], "| time recorded:", mon.state[f"{3:040x}"].get("announced_on"))
     print("  all alerts:", alerts())
 
+    print("\n== a finished download takes its title off the watchlist ==")
+    from modules.torrents import watchlist as W
+    W.STATE_FILE = isolate.DATA / "watchlist-recheck.json"
+    W.add("Delta", "PC", 1, 55); W.add("Delta", "Movies", 1, 55); W.add("Epsilon", "PC", 1, 55)
+    print("  watching:", [(e["query"], e["category"]) for e in W.all_entries()])
+    await step(torrent("Delta.v1.2-Group", "downloading", 0.5, 0, number=4))
+    print("  still downloading ->", [(e["query"], e["category"]) for e in W.all_entries()])
+    await step(torrent("Delta.v1.2-Group", "uploading", 1.0, 5000, number=4))
+    print("  finished          ->", [(e["query"], e["category"]) for e in W.all_entries()], "| announced:", alerts()[-1:])
+    for state, progress in [("checkingUP", 0.5)]:
+        await step(torrent("Delta.v1.2-Group", state, progress, 5000, number=4))
+    W.add("Delta", "PC", 1, 55)
+    await step(torrent("Delta.v1.2-Group", "stalledUP", 1.0, 5000, number=4))
+    print("  rechecked, not a new download -> added again stays:", [(e["query"], e["category"]) for e in W.all_entries()])
+    for e in W.all_entries(): W.remove(e["id"])
+
 asyncio.run(main())

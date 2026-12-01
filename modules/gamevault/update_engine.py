@@ -118,8 +118,15 @@ def baseline(entry: dict, torrents: list[dict], games_dir: str) -> tuple[datetim
 
 
 def search_query(title: str) -> str:
-    """What to search for: the title without a year in parentheses."""
-    return re.sub(r"\s*\((?:19|20)\d{2}\)\s*$", "", pc_title(title)) or title
+    """
+    What to search for: the title without a year in parentheses, and
+    without what follows a " + " ("Brotato + Abysmal Terrors" is the game
+    and its DLC; the releases are called after the game).
+    """
+    query = re.sub(r"\s*\((?:19|20)\d{2}\)\s*$", "", pc_title(title))
+    query = re.split(r"\s+\+\s+", query, maxsplit=1)[0].strip()
+
+    return query or title
 
 
 # Console releases are not Windows games: "[PS4] Bomb Rush Cyberfunk
@@ -190,11 +197,22 @@ async def check_entry(key: str, entry: dict, jackett, torrents: list[dict], game
         return check
 
     check.found = len(results)
+
+    # A release you already have is not an update, however the indexer
+    # dates it: the same hash, or the very name of your torrent.
+    owned = {str(t.get("hash", "")).lower() for t in torrents} - {""}
+    names = {str(t.get("name", "")).strip().lower() for t in torrents}
+    results = [
+        result
+        for result in results
+        if str(result.get("info_hash") or "").lower() not in owned
+        and str(result.get("title", "")).strip().lower() not in names
+    ]
     matching = [
         result
         for result in results
         if not is_console(result.get("title", ""), check.searched)
-        and pc_library.matches(entry["title"], pc_title(result.get("title", "")))
+        and pc_library.matches(check.searched, pc_title(result.get("title", "")))
     ]
     check.matched = len(matching)
 

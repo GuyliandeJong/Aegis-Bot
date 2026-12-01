@@ -48,6 +48,7 @@ GAMES = [
     game(4, "Scritchy Scratchy", "/files/Scritchy Scratchy (v1.0.18d).zip"),
     game(5, "Hades II", "/files/Hades II (v1.0.0).zip"),
     game(6, "Stoneshard", "/files/Stoneshard (v0.9.1).zip"),
+    game(7, "Brotato + Abysmal Terrors", "/files/Brotato + Abysmal Terrors (v.1.1.15.4).zip"),
 ]
 PROGRESS = [{"user": "alex", "game_id": 1, "state": "PLAYING"}, {"user": "alex", "game_id": 4, "state": "COMPLETED"}, {"user": "alex", "game_id": 2, "state": "INFINITE"},
             {"user": "sam", "game_id": 5, "state": "PLAYING"}, {"user": "alex", "game_id": 5, "state": "UNPLAYED"}]
@@ -55,6 +56,7 @@ RELEASES = {
     "Final Fantasy XVI": [release("Final.Fantasy.XVI.Complete.Edition.v1.2.0-InsaneRamZes"), release("Final.Fantasy.XVI.v1.0.0-Group"), release("Final Fantasy XV Windows Edition", seeders=99), release("Final.Fantasy.XVI.v1.3.0-Dead", seeders=0)],
     "Moonstone Island": [release("Moonstone Island Build 99999 [GOG]", seeders=3), release("Moonstone Island v1.4.0-Group")],
     "Hades II": [release("Hades II v1.1.0-Group", date="2026-11-20")],
+    "Brotato": [release("Brotato v1.1.16.0-Group", date="2026-11-27"), release("Brotato Abysmal Terrors DLC v1.1.15.4", date="2026-11-01")],
     "Stoneshard": [release("Stoneshard v0.9.1-Group"), release("Stoneshard v0.10.0-Group", date="2026-11-25"), release("[PS4] Stoneshard [EUR] [Multi+RUS] [v0.11.0]", date="2026-11-27", seeders=50)],
 }
 TORRENTS = [{"name": "Final.Fantasy.XVI.Complete.Edition-InsaneRamZes", "added_on": day("2026-11-01").timestamp(), "hash": "oldhash"}]
@@ -154,6 +156,17 @@ async def main():
                          ("Xbox One Game", "Game"), ("Switch Galaxy Ultra v1.2", "Switch Galaxy Ultra"), ("Game [PS5] [1.0]", "Game")]:
         print(f"  {title[:50]:50} searching {query!r:22} -> {update_engine.is_console(title, query)}")
 
+    print("\n== search text ==")
+    for title in ("Brotato + Abysmal Terrors", "Brotato + Abysmal Terrors (v.1.1.15.4)", "Dungeons + Dragons", "Hades II (2024)", "Cyberpunk.2077.v2.1-GOG"):
+        print(f"  {title!r:46} -> {update_engine.search_query(title)!r}")
+
+    print("\n== releases you already have ==")
+    mine = [{"name": "Stoneshard.v0.10.0-Group", "added_on": day("2026-11-20").timestamp(), "hash": "ownedhash"}]
+    RELEASES["Stoneshard"].extend([release("Stoneshard.v0.10.0-Group", info_hash="otherhash"), release("Stoneshard v0.12.0-Other", info_hash="ownedhash"), release("Stoneshard v0.12.0-New", date="2026-11-26", info_hash="fresh")])
+    check = await update_engine.check_entry("stoneshard", update_engine.group_library(GAMES)["stoneshard"], FakeJackett(), mine, str(WORK))
+    print("  the same name and the same hash are dropped:", [(c.confidence, c.result["title"][:28]) for c in check.candidates], "| releases back:", check.found)
+    del RELEASES["Stoneshard"][-3:]
+
     print("\n== the library by game ==")
     entries = update_engine.group_library(GAMES)
     for key, entry in entries.items():
@@ -186,6 +199,9 @@ async def main():
     print("  the search fails:", check.error, "| candidates:", check.candidates)
     FakeJackett.fail = False
     check = await update_engine.check_entry("stoneshard", entries["stoneshard"], FakeJackett(), [], str(WORK))
+    entries_now = update_engine.group_library(GAMES)
+    check = await update_engine.check_entry("brotato abysmal terrors", entries_now["brotato abysmal terrors"], FakeJackett(), [], str(WORK))
+    print("  a game and its DLC in one title is searched by the game:", check.searched, "| matching:", check.matched, "| you have:", check.have.describe(), "|", [(c.confidence, c.label()) for c in check.candidates])
     print("  a console release is left out:", [x.result["title"][:30] for x in check.candidates], "| releases back:", check.found, "| matching:", check.matched)
     FakeJackett.fail = False
 
@@ -241,7 +257,7 @@ async def main():
     TORRENTS.append({"name": "x", "added_on": 0, "hash": "hash-Stoneshard v0.10.0-Group"})
     state["games"] = {}; state["last_run"] = 0; tracking.save(state); FakeQbt.added.clear()
     notes = Notes(); await UM.UpdateMonitor(notes).check()
-    print("  the release is already in qBittorrent ->", [l for l in notes.sent[0][1].splitlines() if "qBittorrent." in l or "Already" in l], "| added:", len(FakeQbt.added))
+    print("  the release is already in qBittorrent -> it is not a candidate at all: messages mention it:", any("Stoneshard" in n[1] for n in notes.sent), "| added:", len(FakeQbt.added))
     TORRENTS.pop(); os.environ["GAMEVAULT_UPDATE_AUTO_DOWNLOAD"] = "false"; os.environ["GAMEVAULT_TRACK_USER"] = "alex"
 
     print("\n== without Jackett ==")

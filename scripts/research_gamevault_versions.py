@@ -97,9 +97,13 @@ async def main(limit: int, followed_only: bool) -> None:
 
         if check.candidates:
             best = check.candidates[0]
+            result = best.result
             lines.append(
                 f"{check.title[:32]:32} {best.confidence:6} have {check.have.describe():20} "
-                f"base {check.source:12} | {best.result.get('title', '')[:60]}"
+                f"base {check.source:12} {check.baseline.strftime('%Y-%m-%d') if check.baseline else 'unknown'}\n"
+                f"      release {str(result.get('title', ''))[:110]}\n"
+                f"      {str(result.get('publish_date', ''))[:16]} · {result.get('indexer', '')} · "
+                f"{int(result.get('seeders') or 0)} seeders · {len(check.candidates)} candidate(s)"
             )
 
     for name, count in sorted(totals.items()):
@@ -111,9 +115,9 @@ async def main(limit: int, followed_only: bool) -> None:
     for check in unmatched[:25]:
         print(f"  {check.title[:40]:40} searched {check.searched[:34]!r:36} releases {check.found}")
 
-    print("games with something newer (up to 40):")
+    print("games with something newer (up to 20):")
 
-    for line in lines[:40]:
+    for line in lines[:20]:
         print("  " + line)
 
 

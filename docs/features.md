@@ -1053,6 +1053,11 @@ which is a placeholder and not a version:
   names a version or build is **possibly newer**. The baseline is the day
   the matching qBittorrent download was added, else the date of the file,
   else the day GameVault indexed it.
+- A release you already have is not offered: the same info hash as a
+  torrent in qBittorrent, or exactly the name of one.
+- A title with a " + " ("Brotato + Abysmal Terrors", a game and its DLC)
+  is searched and matched by the part before it, since releases are named
+  after the game.
 - A release nobody seeds is not offered. A release called `v1.0.0` is
   ignored when all you have is a placeholder.
 

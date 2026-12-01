@@ -51,6 +51,9 @@ GIT_DIR = CONFIG_DIR.parent / ".git"
 GITHUB_API = "https://api.github.com"
 LIVE_TTL = 120
 
+# How long the first suggestion waits for a refresh.
+FRESH_WAIT = 2.0
+
 _live: dict = {"names": [], "times": {}, "time": 0.0, "running": False}
 _tasks: set[asyncio.Task] = set()
 
@@ -194,13 +197,13 @@ async def refresh_branches() -> None:
     try:
         names = await _fetch_branches(*repo)
     except Exception as ex:
-        logger.debug("[update] Branch list from GitHub failed: %s", ex)
+        logger.warning("[update] Branch list from GitHub failed: %s", ex)
         names = None
 
     try:
         times = await _fetch_activity(*repo) if names is not None else None
     except Exception as ex:
-        logger.debug("[update] Branch activity from GitHub failed: %s", ex)
+        logger.warning("[update] Branch activity from GitHub failed: %s", ex)
         times = {}
 
     _live["time"] = time.time()
@@ -210,25 +213,49 @@ async def refresh_branches() -> None:
         _live["times"] = times or {}
 
 
-def refresh_soon() -> None:
-    """Start a refresh in the background when the last one is old."""
-    if _live["running"] or time.time() - _live["time"] < LIVE_TTL:
-        return
+def _start_refresh() -> asyncio.Task | None:
+    """
+    Start a refresh when the last one is old; the running one when there
+    is one; None when the answer is fresh or there is no GitHub origin.
+    """
+    if _live["running"]:
+        return _live.get("task")
 
-    if github_repo() is None:
-        return
+    if time.time() - _live["time"] < LIVE_TTL or github_repo() is None:
+        return None
 
     async def run() -> None:
-        _live["running"] = True
-
         try:
             await refresh_branches()
         finally:
             _live["running"] = False
 
+    # Marked before the task starts, so a second call does not start another.
+    _live["running"] = True
     task = asyncio.create_task(run())
+    _live["task"] = task
     _tasks.add(task)
     task.add_done_callback(_tasks.discard)
+
+    return task
+
+
+def refresh_soon() -> None:
+    """Start a refresh in the background when the last one is old."""
+    _start_refresh()
+
+
+async def refresh_fresh(timeout: float | None = None) -> None:
+    """
+    Refresh when the answer is old and wait for it, so the first
+    suggestion after a pause is current. A slow GitHub does not hold
+    the reply: Discord allows autocomplete three seconds, and the
+    refresh goes on in the background for the next one.
+    """
+    task = _start_refresh()
+
+    if task is not None:
+        await asyncio.wait({task}, timeout=FRESH_WAIT if timeout is None else timeout)
 
 
 def origin_branches() -> list[str]:

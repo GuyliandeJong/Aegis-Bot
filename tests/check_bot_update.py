@@ -125,6 +125,7 @@ async def main():
     answer = {"names": ["main", "feature/live", "bad name", "-x", "feature/live", "fix/other"], "fail": False}
     async def fake_fetch(owner, repo):
         calls.append((owner, repo))
+        await asyncio.sleep(answer.get("delay", 0))
         if answer["fail"]:
             raise RuntimeError("HTTP 403")
         return answer["names"]
@@ -141,16 +142,26 @@ async def main():
         for _ in range(5):
             await asyncio.sleep(0)
     US.BRANCHES_FILE.write_text("main\nfeature/*\n")
-    print("  first suggestion comes from the local files, not waiting for GitHub:", await suggest(), "| lookups started:", len(calls) + 0)
+    print("  the first suggestion waits for GitHub and already has the new branch:", await suggest(), "| lookups:", len(calls))
     await settle()
     print("  asked:", calls, "| kept:", US.origin_branches())
-    print("  next suggestion has the new branch:", await suggest())
+    print("  next suggestion:", await suggest())
     await suggest(); await suggest(); await settle()
     print("  not asked again within the time limit: lookups:", len(calls))
+    import time as _time
+    US._live["time"] = 0.0
+    answer.update(delay=0.5, names=["main", "feature/live", "feature/later"]); US.FRESH_WAIT = 0.05
+    started = _time.monotonic(); slow = await suggest(); took = _time.monotonic() - started
+    print("  a slow GitHub does not hold the reply:", slow, "| answered within the wait:", took < 0.4, "| lookups:", len(calls))
+    await suggest(); print("  a second look while it runs starts no other:", len(calls))
+    await asyncio.sleep(0.7)
+    print("  and the next suggestion has what it found:", await suggest())
+    answer["delay"] = 0; US.FRESH_WAIT = 2.0
     US._live["time"] = 0.0
     answer["fail"] = True
     await suggest(); await settle()
-    print("  a failed lookup keeps the last answer:", US.origin_branches(), "| lookups:", len(calls), "| retried at once:", (await suggest(), await settle(), len(calls))[2] != 2)
+    before = len(calls); await suggest(); await settle()
+    print("  a failed lookup keeps the last answer:", US.origin_branches(), "| lookups:", before, "| retried at once:", len(calls) != before)
     answer["fail"] = False
 
     print("\n== newest branches first ==")

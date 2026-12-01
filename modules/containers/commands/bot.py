@@ -339,7 +339,7 @@ class BotCog(commands.Cog):
         if not PortainerService().is_user_allowed(interaction.user.id):
             return []
 
-        update_service.refresh_soon()
+        await update_service.refresh_fresh()
         wanted = current.strip().lower()
 
         return [

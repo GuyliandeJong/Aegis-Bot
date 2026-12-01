@@ -81,6 +81,11 @@ for name, text in STUBS.items():
     (BIN / name).write_text(text)
     (BIN / name).chmod(0o755)
 
+def steady(text):
+    """History lines without the clock: the relative time and the elapsed seconds."""
+    return re.sub(r"(in |, )\d+s", r"\g<1>0s", re.sub(r"<t:\d+:R>", "<t:T:R>", text))
+
+
 def clean(text):
     """Output without this run's temporary folders."""
     return re.sub(r"project-\d+", "project", str(text).replace(str(WORK), "<work>"))
@@ -377,7 +382,7 @@ def main():
     result, calls, hooks = p.run()
     p.request(id="1700002052-history52"); result, calls, hooks = p.run()
     overview = embeds(hooks)[0]["description"].split("\n\n\U0001F558 **Recent updates**\n")[1].split("\n")
-    print("  five lines, newest first:", len(overview), "|", [re.sub(r"<t:\d+:R>", "<t:T:R>", l) for l in overview])
+    print("  five lines, newest first:", len(overview), "|", [steady(l) for l in overview])
     print("  every line has a relative time:", all(re.search(r"<t:\d{10}:R>$", l) for l in overview))
     p2 = P(cooldown="0"); p2.request(id="1700002100-fresh0000"); result, calls, hooks = p2.run()
     print("  the first message has no overview yet:", "Recent updates" not in embeds(hooks)[0]["description"], "| the finished one does not list itself:", "Recent updates" not in embeds(hooks)[-1]["description"])
@@ -386,7 +391,7 @@ def main():
     print("  lines in the history file:", len(hist), "| fields:", [len(l.split("|")) for l in hist])
     p2.request(id="1700002102-fresh0002"); result, calls, hooks = p2.run()
     text = embeds(hooks)[0]["description"].split("Recent updates**\n")[1]
-    print("  a hostile git error cannot add anything to the overview:", re.sub(r"<t:\d+:R>", "<t:T:R>", text.replace("\n", " / ")))
+    print("  a hostile git error cannot add anything to the overview:", steady(text.replace("\n", " / ")))
 
     print("\n== no webhook set ==")
     p = P(webhook=""); p.request(id="1700000901-nohook000")

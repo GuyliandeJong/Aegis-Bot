@@ -18,6 +18,9 @@ updates commands are for administrators too (see tracking.py and
 update_monitor.py for what "followed" means).
 """
 
+import asyncio
+import functools
+
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -38,6 +41,42 @@ from utils.logger import logger
 GAME_EMOJI = "🎮"
 SHOWN = 10
 
+
+
+# One search of Jackett can take a few minutes (every indexer may need up
+# to two minutes); past this the reply says so instead of hanging.
+SEARCH_TIMEOUT = 600
+
+
+def guarded(command):
+    """
+    Answer something whatever goes wrong in a command.
+
+    A command that defers and then fails leaves Discord on "thinking"
+    until it gives up with "The application did not respond". This logs
+    the error and says so in the reply instead.
+    """
+
+    @functools.wraps(command)
+    async def wrapper(self, interaction: discord.Interaction, *args, **kwargs):
+        try:
+            await command(self, interaction, *args, **kwargs)
+        except Exception as ex:
+            logger.exception("[GameVault] %s failed: %s", command.__name__, ex)
+            message = (
+                f"Something went wrong ({type(ex).__name__}). "
+                "The bot's log has the details."
+            )
+
+            try:
+                if interaction.response.is_done():
+                    await interaction.followup.send(message, ephemeral=True)
+                else:
+                    await interaction.response.send_message(message, ephemeral=True)
+            except Exception:
+                logger.exception("[GameVault] The error could not be reported either.")
+
+    return wrapper
 
 
 def _is_admin(user) -> bool:
@@ -93,6 +132,7 @@ class GameVaultCog(commands.Cog):
         name="status",
         description="Is GameVault up, which version, and how many games.",
     )
+    @guarded
     async def status(self, interaction: discord.Interaction):
         service = await self._begin(interaction)
 
@@ -144,6 +184,7 @@ class GameVaultCog(commands.Cog):
         description="Find games in your GameVault library by title.",
     )
     @app_commands.describe(text="Part of the title.")
+    @guarded
     async def search(self, interaction: discord.Interaction, text: str):
         service = await self._begin(interaction)
 
@@ -178,6 +219,7 @@ class GameVaultCog(commands.Cog):
         name="recent",
         description="The games added to GameVault last.",
     )
+    @guarded
     async def recent(self, interaction: discord.Interaction):
         service = await self._begin(interaction)
 
@@ -205,6 +247,7 @@ class GameVaultCog(commands.Cog):
         name="reindex",
         description="Make GameVault read its games folder again.",
     )
+    @guarded
     async def reindex(self, interaction: discord.Interaction):
         if not _is_admin(interaction.user):
             await interaction.response.send_message(
@@ -342,6 +385,7 @@ class GameVaultCog(commands.Cog):
         description="Follow a game's updates, whatever its play state.",
     )
     @app_commands.describe(game="The game, as listed in GameVault.")
+    @guarded
     async def track(self, interaction: discord.Interaction, game: str):
         await self._set_mode(interaction, game, "pinned", "Following")
 
@@ -350,6 +394,7 @@ class GameVaultCog(commands.Cog):
         description="Stop following a game's updates, even if you are playing it.",
     )
     @app_commands.describe(game="The game, as listed in GameVault.")
+    @guarded
     async def untrack(self, interaction: discord.Interaction, game: str):
         await self._set_mode(interaction, game, "ignored", "No longer following")
 
@@ -365,6 +410,7 @@ class GameVaultCog(commands.Cog):
         name="tracking",
         description="Which games are followed for updates, and why.",
     )
+    @guarded
     async def tracking_list(self, interaction: discord.Interaction):
         if not await self._admin_only(interaction):
             return
@@ -422,6 +468,7 @@ class GameVaultCog(commands.Cog):
         description="Look for newer releases of a game now.",
     )
     @app_commands.describe(game="The game, as listed in GameVault.")
+    @guarded
     async def updates(self, interaction: discord.Interaction, game: str):
         if not await self._admin_only(interaction):
             return
@@ -450,9 +497,18 @@ class GameVaultCog(commands.Cog):
         keys = [key]
 
         try:
-            checks, _entries, _torrents, _tracked = await update_monitor.collect(keys)
+            checks, _entries, _torrents, _tracked = await asyncio.wait_for(
+                update_monitor.collect(keys), timeout=SEARCH_TIMEOUT
+            )
         except GameVaultError as ex:
             await interaction.followup.send(str(ex), ephemeral=True)
+            return
+        except asyncio.TimeoutError:
+            await interaction.followup.send(
+                f"The search took longer than {SEARCH_TIMEOUT / 60:g} minutes and was stopped. "
+                "An indexer in Jackett is probably not answering.",
+                ephemeral=True,
+            )
             return
 
         found = [check for check in checks if check.candidates]

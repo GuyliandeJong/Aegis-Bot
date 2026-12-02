@@ -1569,6 +1569,11 @@ EXPECTED = {
         'the game is a required option: True | with suggestions: True',
         'one game, nothing newer -> Searched `Hades II`: 1 matching release(s). You have: no version known (from GameVault). | view: None',
         "a member -> [('send', 'Only administrators can do that.')]",
+        "an unexpected error after deferring -> ('defer',) | Something went wrong (KeyError). The bot's log has the details.",
+        'a search that never ends -> The search took longer than 0.00166667 minutes and was stopped',
+        'track, error before any reply -> [(\'defer\',), (\'follow\', "Something went wrong (ValueError). The bot\'s log has the details.", None, None)]',
+        'tracking, error -> ["Something went wrong (RuntimeError). The bot\'s log has the details."]',
+        "the commands keep their options: {'search': ['text'], 'track': ['game'], 'untrack': ['game'], 'updates': ['game']}",
         "no Jackett -> [('send', 'Update checks need JACKETT_URL and JACKETT_API_KEY.')]",
     ],
     "check_gamevault_repackage.py": [

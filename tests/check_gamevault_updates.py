@@ -114,7 +114,7 @@ class Interaction:
         self.user = types.SimpleNamespace(id=1, display_name="t", display_avatar=types.SimpleNamespace(url="https://cdn.example.test/a.png"), guild_permissions=types.SimpleNamespace(administrator=admin))
         self.data = {"values": values or []}
         self.log = []
-        self.response = types.SimpleNamespace(defer=self._defer, send_message=self._send)
+        self.response = types.SimpleNamespace(defer=self._defer, send_message=self._send, is_done=lambda: any(entry[0] in ("defer", "send") for entry in self.log))
         self.followup = types.SimpleNamespace(send=self._follow)
     async def _defer(self, **k): self.log.append(("defer",))
     async def _send(self, content=None, **k): self.log.append(("send", content))
@@ -288,6 +288,26 @@ async def main():
     FakeJackett.searched.clear()
     i = Interaction(); await cog.updates.callback(cog, i, "Hades II"); print("  one game, nothing newer ->", text(i.log[1][2]), "| view:", i.log[1][3])
     i = Interaction(admin=False); await cog.updates.callback(cog, i, "Hades II"); print("  a member ->", i.log)
+    print("\n== a command that fails still answers ==")
+    real_collect = UM.collect
+    async def boom(keys=None, state=None): raise KeyError("x")
+    UM.collect = boom
+    i = Interaction(); await cog.updates.callback(cog, i, "Hades II"); print("  an unexpected error after deferring ->", i.log[0], "|", i.log[1][1])
+    async def slow(keys=None, state=None): await asyncio.sleep(5)
+    UM.collect = slow; GCmd.SEARCH_TIMEOUT = 0.1; shown = None
+    i = Interaction(); await cog.updates.callback(cog, i, "Hades II"); print("  a search that never ends ->", i.log[1][1][:62])
+    GCmd.SEARCH_TIMEOUT = 600; UM.collect = real_collect
+    async def library_boom(self): raise ValueError("x")
+    saved_library = GCmd.GameVaultCog._library; GCmd.GameVaultCog._library = library_boom
+    i = Interaction(); await cog.track.callback(cog, i, "Hades II"); print("  track, error before any reply ->", i.log)
+    GCmd.GameVaultCog._library = saved_library
+    real_load = UM.load_tracked
+    async def load_boom(state=None): raise RuntimeError("x")
+    UM.load_tracked = load_boom
+    i = Interaction(); await cog.tracking_list.callback(cog, i); print("  tracking, error ->", [l[1] for l in i.log if l[0] == "follow"])
+    UM.load_tracked = real_load
+    print("  the commands keep their options:", {c.name: [p.name for p in c.parameters] for c in GCmd.GameVaultCog.gamevault.commands if c.parameters})
+
     saved = os.environ.pop("JACKETT_API_KEY")
     i = Interaction(); await cog.updates.callback(cog, i, "Hades II"); print("  no Jackett ->", i.log)
     os.environ["JACKETT_API_KEY"] = saved

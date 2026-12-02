@@ -1119,6 +1119,12 @@ taken-over bot could then add or change files there, but not touch the
 rest of the library. That is also why deleting the download goes through
 qBittorrent and not through a second writable mount.
 
+If a `/gamevault` command fails in a way it did not expect, it says
+"Something went wrong (KeyError)" in the reply and the bot's log has the
+details, instead of leaving Discord on "thinking" until it gives up with
+"The application did not respond". `/gamevault updates` stops a search
+that takes longer than ten minutes and says so.
+
 The bot checks the server and the key at startup and reports a refused
 key or an unreachable server once in the alert channel. The fields it
 reads (title, version, size and creation time) are the ones GameVault 17

@@ -15,6 +15,7 @@ for name in [k for k in os.environ if k.startswith(("GAMEVAULT_", "JACKETT_", "P
     del os.environ[name]  # the container's real .env must not change the defaults
 os.environ.update(GAMEVAULT_URL="http://gamevault.example.test", GAMEVAULT_API_KEY="k", JACKETT_URL="http://jackett.example.test", JACKETT_API_KEY="k")
 
+import discord
 from modules.gamevault import tracking, update_engine, update_monitor as UM, versions as V
 from modules.gamevault.update_view import UpdatesView
 import modules.gamevault.commands.gamevault as GCmd
@@ -118,7 +119,11 @@ class Interaction:
         self.followup = types.SimpleNamespace(send=self._follow)
     async def _defer(self, **k): self.log.append(("defer",))
     async def _send(self, content=None, **k): self.log.append(("send", content))
-    async def _follow(self, content=None, **k): self.log.append(("follow", content, k.get("embed"), k.get("view")))
+    async def _follow(self, content=None, **k):
+        # Like discord.py: a view must be a View, never None (leave it out).
+        if "view" in k and not isinstance(k["view"], discord.ui.View):
+            raise TypeError(f"expected view parameter to be of type View or LayoutView, not {k['view'].__class__.__name__}")
+        self.log.append(("follow", content, k.get("embed"), k.get("view")))
     async def original_response(self): return types.SimpleNamespace(id=7)
 
 

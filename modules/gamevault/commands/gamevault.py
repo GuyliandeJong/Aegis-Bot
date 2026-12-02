@@ -523,6 +523,9 @@ class GameVaultCog(commands.Cog):
         )
 
         view = UpdatesView(self.bot, found) if found else None
+
+        # discord.py raises a TypeError for view=None; leave the option out.
+        extra = {"view": view} if view is not None else {}
         await interaction.followup.send(
             embed=create_embed(
                 interaction=interaction,
@@ -530,8 +533,8 @@ class GameVaultCog(commands.Cog):
                 description="\n\n".join(blocks)[:4000],
                 color=theme.INFO_COLOR,
             ),
-            view=view,
             ephemeral=True,
+            **extra,
         )
 
         if view is not None:

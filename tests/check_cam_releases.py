@@ -147,6 +147,20 @@ async def dcp_rips():
     for e in W.all_entries(): W.remove(e["id"])
 
 
+async def note_on_top():
+    print("\n== a note above the results ==")
+    Cog.raw = [release("Cairn.v1.2.0-Group 1080p", 1), release("Cairn Deluxe 2026", 2)]
+    i = Inter(); await Cog()._search(i, query="Cairn", category="PC", skip_jellyfin=True, note="📦 **You have in GameVault:** v1.0.0")
+    desc = last(i)["embed"].description
+    print("  the results start with the note:", desc.split("\n")[0], "| then:", desc.split("\n")[2])
+    i = Inter(); await Cog()._search(i, query="Cairn", category="PC", skip_jellyfin=True)
+    print("  without a note nothing is added:", last(i)["embed"].description.split("\n")[0])
+    Cog.raw = [release("Cairn (2026) camrip.1080p", 1)]
+    i = Inter(); await Cog()._search(i, query="Cairn", category="Movies", note="📦 **You have in GameVault:** nothing")
+    print("  the nothing-found text starts with it too:", last(i)["content"].split("\n")[0], "|", last(i)["content"].split("\n")[2][:30])
+    for e in W.all_entries(): W.remove(e["id"])
+
+
 async def only_cams():
     print("\n== a search that finds only cam releases ==")
     Cog.raw = [release("Resident Evil (2026) camrip.1080p", 1), release("Resident Evil 2026 HDCAM", 2), release("Resident Evil 2026 TS", 3)]
@@ -211,6 +225,7 @@ async def watch_button():
 async def main():
     await filtering()
     await dcp_rips()
+    await note_on_top()
     await only_cams()
     await watch_button()
 

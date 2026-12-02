@@ -163,6 +163,7 @@ class Check:
     source: str
     torrent_name: str
     searched: str
+    files: list = field(default_factory=list)
     found: int = 0
     matched: int = 0
     candidates: list = field(default_factory=list)
@@ -184,6 +185,7 @@ async def check_entry(key: str, entry: dict, jackett, torrents: list[dict], game
         source=source,
         torrent_name=torrent_name,
         searched=search_query(entry["title"]),
+        files=[os.path.basename(name) for name in entry["files"]],
     )
 
     try:

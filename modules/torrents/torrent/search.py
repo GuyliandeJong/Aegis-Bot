@@ -2173,8 +2173,17 @@ class TorrentSearchMixin:
         query,
         category,
         skip_jellyfin=False,
+        note=None,
     ):
-        """Search Jellyfin first, then Jackett if necessary."""
+        """
+        Search Jellyfin first, then Jackett if necessary.
+
+        `note` is shown above the results (and above the "nothing found"
+        text); the GameVault update buttons use it to say which version
+        you already have.
+        """
+        prefix = f"{note}\n\n" if note else ""
+
         query = str(
             query or ""
         ).strip()
@@ -2468,7 +2477,7 @@ class TorrentSearchMixin:
                 )
 
             view.message = await interaction.edit_original_response(
-                content=found,
+                content=prefix + found,
                 embed=None,
                 view=view,
             )
@@ -2490,6 +2499,9 @@ class TorrentSearchMixin:
                 "Choose a release from the dropdown below. "
                 "Results are ordered by recommendation score."
             )
+
+        if prefix:
+            embed.description = prefix + (embed.description or "")
 
         view = TorrentSearchView(
             owner_id=interaction.user.id,

@@ -1013,7 +1013,10 @@ Every `GAMEVAULT_UPDATE_DAYS` days (default 7) the bot searches Jackett
 follows and posts "Game Updates Available": the game, the version you
 have, the best release (its version, size, uploader and seeders) and two
 buttons per game, one to open the normal search for that game and one to
-stop following it. Each release is announced once; a better one that appears
+stop following it. The search it opens starts with "You have in GameVault:
+..." (the version, the file names and where the date comes from) above the
+releases, and does not stop at "you already have it" from the games
+folder. Each release is announced once; a better one that appears
 later is announced again. The message is a scheduled report, so quiet
 hours do not hold it.
 

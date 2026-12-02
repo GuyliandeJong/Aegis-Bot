@@ -104,7 +104,7 @@ class Notes:
 
 class Searches:
     def __init__(self): self.calls = []
-    async def _search(self, interaction, query, category): self.calls.append((query, category))
+    async def _search(self, interaction, query, category, skip_jellyfin=False, note=None): self.calls.append((query, category, skip_jellyfin, note))
 
 
 SEARCHES = Searches()
@@ -238,6 +238,11 @@ async def main():
     print("  long titles fit in a label:", all(len(b.label) <= 80 for b in UpdatesView(notes.bot, [long_check, long_check]).children), "| ten games at most:", len(UpdatesView(notes.bot, [long_check] * 14).children), "buttons")
     i = Interaction(); await view.children[0].callback(i)
     print("  show the releases of", names[0].title, "->", SEARCHES.calls)
+    print("  the note on top says what you have:", SEARCHES.calls[-1][3])
+    long_files = update_engine.Check(key="k", title="Game", have=V.Have("version", (1, 2, 0)), baseline=day("2026-11-19"), source="file date", torrent_name="", searched="Game", files=["Game (v1.2.0).7z", "Game extra.zip", "b.zip", "c.zip"])
+    from modules.gamevault.update_view import have_note
+    print("  with several files:", have_note(long_files))
+    print("  nothing known:", have_note(update_engine.Check(key="k", title="G", have=V.Have("none", None), baseline=None, source="GameVault", torrent_name="", searched="G")))
     i = Interaction(admin=False); await view.children[1].callback(i)
     print("  a member stops tracking ->", i.log, "| muted:", tracking.load()["modes"])
     i = Interaction(); await view.children[3].callback(i)

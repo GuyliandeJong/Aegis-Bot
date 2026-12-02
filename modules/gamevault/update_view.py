@@ -44,6 +44,21 @@ def describe(check, auto: str = "") -> str:
     return "\n".join(lines)
 
 
+def have_note(check) -> str:
+    """What you have in GameVault, for the top of the search results."""
+    when = (
+        f"<t:{int(check.baseline.timestamp())}:D>" if check.baseline else "unknown date"
+    )
+    files = ", ".join(f"`{name[:80]}`" for name in check.files[:2])
+    more = f" and {len(check.files) - 2} more" if len(check.files) > 2 else ""
+
+    return (
+        f"📦 **You have in GameVault:** {check.have.describe()}"
+        + (f" · {files}{more}" if files else "")
+        + f" · from {check.source}, {when}"
+    )
+
+
 class UpdatesView(ExpiringView):
     """
     Buttons under an update announcement: show the releases of a game
@@ -93,8 +108,16 @@ class UpdatesView(ExpiringView):
             )
             return
 
-        # The normal PC search, with its buttons and approvals.
-        await cog._search(interaction, query=check.searched, category="PC")
+        # The normal PC search, with its buttons and approvals, with what
+        # you have on top. The game is in your library, so the "you
+        # already have it" check of the games folder is skipped.
+        await cog._search(
+            interaction,
+            query=check.searched,
+            category="PC",
+            skip_jellyfin=True,
+            note=have_note(check),
+        )
 
     async def _mute(self, interaction: discord.Interaction, position: str):
         if not _is_admin(interaction.user):

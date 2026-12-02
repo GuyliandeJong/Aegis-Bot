@@ -1,4 +1,5 @@
 import json
+import os
 import time
 
 from config.paths import DATA_DIR
@@ -14,7 +15,9 @@ class TorrentHealthMonitor:
 
     STATE_FILE = DATA_DIR / "torrent_health_state.json"
     INTERVAL = 10
-    STALL_DURATION = 10 * 60
+    # Seconds at zero speed before the "Stalled" alert (default 24 hours,
+    # TORRENT_STALL_HOURS). Short stalls are normal on slow swarms.
+    STALL_DURATION = 24 * 3600
     BOT_RESUME_SUPPRESSION = 90
 
     ACTIVE_DOWNLOAD_STATES = {
@@ -44,7 +47,17 @@ class TorrentHealthMonitor:
         self.service = QBittorrentService()
         self.notification_service = notification_service
         self.state = {}
+        self.STALL_DURATION = self.stall_seconds()
         self.load_state()
+
+    @classmethod
+    def stall_seconds(cls):
+        """TORRENT_STALL_HOURS as seconds; a bad value keeps the default."""
+        try:
+            hours = float(os.getenv("TORRENT_STALL_HOURS", "24"))
+        except ValueError:
+            return cls.STALL_DURATION
+        return hours * 3600 if hours > 0 else cls.STALL_DURATION
 
     def load_state(self):
         """Load persisted monitoring state."""

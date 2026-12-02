@@ -1665,6 +1665,16 @@ EXPECTED = {
         "<= 6000: True | fields 6 <= 25: True | longest value <= 1024: True",
         "last field: More: 96 more not shown. Use `/help <command>`.",
     ],
+    "check_stall_hours.py": [
+        "default: 24.0 hours",
+        "TORRENT_STALL_HOURS=48: 48.0 hours",
+        "TORRENT_STALL_HOURS=0.5: 0.5 hours",
+        "not a number / 0 / negative keep the default: [24.0, 24.0, 24.0]",
+        "first scan -> no alert",
+        "after 23 h -> no alert",
+        "after 25 h -> ['\u26a0\ufe0f Torrent Stalled']",
+        "after 30 h -> no alert",
+    ],
     "check_restart.py": [
         "after view 5 timed out: ['1']",
         "owner after view stopped: transfer",

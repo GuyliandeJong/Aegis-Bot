@@ -551,7 +551,7 @@ state changes.
 | Minecraft | Players joining and leaving (optional), watched servers down | 60 s |
 | GameVault | New games added to the library | 10 min |
 | Torrent | Completed downloads | 10 s |
-| Torrent health | Stalled, errored, stopped and resumed torrents | 10 s |
+| Torrent health | Stalled (after `TORRENT_STALL_HOURS`, default 24), errored, stopped and resumed torrents | 10 s |
 | VPN | qBittorrent using the home address, or reporting no connection | 2 min |
 | No peers | qBittorrent without DHT nodes after a network drop | 2 min |
 | Dead torrents | Unfinished torrents without progress for `DEAD_TORRENT_DAYS` | 10 min |

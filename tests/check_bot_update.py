@@ -128,22 +128,22 @@ async def main():
         await asyncio.sleep(answer.get("delay", 0))
         if answer["fail"]:
             raise RuntimeError("HTTP 403")
-        return answer["names"]
+        return {name: f"sha-{name}" for name in answer["names"]}
     async def fake_activity(owner, repo):
         if answer["fail_activity"]:
             raise RuntimeError("HTTP 403")
         return answer["times"]
     answer.update(times={}, fail_activity=False)
     ORIGINAL_ACTIVITY = US._fetch_activity
-    asked_ahead = []
-    async def fake_ahead(owner, repo, base, name):
-        asked_ahead.append(name)
-        if name in answer.get("ahead_fails", ()):
+    commit_calls = []
+    async def fake_commits(owner, repo):
+        commit_calls.append(1)
+        if answer.get("commits_fail"):
             raise RuntimeError("HTTP 403")
-        return 0 if name in answer.get("merged", ()) else 2
+        return {f"sha-{name}" for name in answer.get("merged", ())} | {"sha-an-old-commit"}
     US._fetch_branches = fake_fetch
     US._fetch_activity = fake_activity
-    US._fetch_ahead = fake_ahead
+    US._fetch_main_commits = fake_commits
     US._live.update(names=[], time=0.0, running=False)
     async def settle():
         for _ in range(5):
@@ -172,33 +172,28 @@ async def main():
     answer["fail"] = False
 
     print("\n== branches already merged ==")
-    US._live.update(names=[], times={}, merged=set(), time=0.0, running=False); US._merged_cache.clear(); asked_ahead.clear()
+    US._live.update(names=[], times={}, merged=set(), time=0.0, running=False); commit_calls.clear(); calls.clear()
     answer.update(names=["main", "feature/live", "feature/done", "fix/other", "fix/done", "release-1.2"], merged={"feature/done", "fix/done", "release-1.2"}, times={})
     US.BRANCHES_FILE.write_text("main\nrelease-1.2\nfeature/*\nfix/*\n")
     await suggest(); await settle()
-    print("  merged branches are not suggested (plain names stay):", await suggest(), "| asked GitHub about:", sorted(asked_ahead))
-    asked_ahead.clear(); await suggest(); await suggest(); await settle()
-    print("  asked again within the time limit:", asked_ahead)
-    for name in list(US._merged_cache): US._merged_cache[name] = (US._merged_cache[name][0] - US.MERGED_TTL - 1, US._merged_cache[name][1])
-    US._live["time"] = 0.0; asked_ahead.clear(); answer["merged"] = {"fix/done"}
+    print("  merged branches are not suggested (plain names stay):", await suggest(), "| GitHub calls: branches", len(calls), "main's commits", len(commit_calls))
+    await suggest(); await suggest(); await settle()
+    print("  no more calls within the time limit:", len(calls), len(commit_calls), "| limit:", US.LIVE_TTL, "s")
+    US._live["time"] = 0.0; answer["merged"] = {"fix/done"}
     await suggest(); await settle()
-    print("  later it asks again, and a branch that got new commits comes back:", await suggest(), "| asked:", sorted(asked_ahead))
-    US._merged_cache.clear(); US._live.update(merged=set(), time=0.0); asked_ahead.clear(); answer["merged"] = {"feature/done", "fix/done"}
-    US.MERGED_PER_REFRESH = 2
+    print("  a branch that is no longer among main's commits comes back:", await suggest(), "| calls:", len(calls), len(commit_calls))
+    answer["merged"] = {"feature/done", "fix/done"}; answer["commits_fail"] = True; US._live["time"] = 0.0
     await suggest(); await settle()
-    print("  at most two asked per refresh:", len(asked_ahead), "| the rest are shown until asked:", await suggest())
-    US._live["time"] = 0.0; await suggest(); await settle(); US._live["time"] = 0.0; await suggest(); await settle()
-    print("  the next refreshes ask the rest:", await suggest(), "| all asked:", sorted(set(asked_ahead)))
-    US.MERGED_PER_REFRESH = 10
-    US._merged_cache.clear(); US._live.update(merged=set(), time=0.0); asked_ahead.clear(); answer["ahead_fails"] = {"feature/done"}
+    print("  GitHub refuses the commits: the last answer stays:", await suggest())
+    US._live.update(merged=set(), time=0.0)
     await suggest(); await settle()
-    print("  GitHub refuses (rate limit): nothing is hidden by guesswork:", await suggest(), "| stopped after:", len(asked_ahead), "question(s)")
-    answer["ahead_fails"] = set()
-    US._merged_cache.clear(); US._live.update(merged=set(), time=0.0); asked_ahead.clear(); answer["names"] = ["feature/live", "feature/done"]
+    print("  ...and with no earlier answer nothing is hidden by guesswork:", await suggest())
+    answer["commits_fail"] = False
+    US._live.update(merged=set(), time=0.0); answer["names"] = ["feature/live", "feature/done"]; answer["merged"] = {"feature/done"}
     await suggest(); await settle()
-    print("  no main among the branches: nothing is filtered:", await suggest(), "| asked:", asked_ahead)
+    print("  main need not be among the branches:", await suggest())
     answer.update(names=["main", "feature/live", "bad name", "-x", "feature/live", "fix/other"], merged=set())
-    US._merged_cache.clear(); US._live.update(merged=set(), names=[], times={}, time=0.0); US.BRANCHES_FILE.write_text("main\nfeature/*\n")
+    US._live.update(merged=set(), names=[], times={}, time=0.0); US.BRANCHES_FILE.write_text("main\nfeature/*\n")
 
     print("\n== newest branches first ==")
     async def get(owner, repo, path, params):

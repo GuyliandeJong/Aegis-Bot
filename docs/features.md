@@ -1403,7 +1403,7 @@ The installer also writes the list to `data/update_branches`. The branch
 field of `/bot update` suggests the plain names in it plus the branches
 on origin that match a pattern. For a repository on github.com the bot
 asks GitHub's public API for the branches (no key; only the repository
-name is sent) and keeps the answer for two minutes. When the answer is
+name is sent) and keeps the answer for five minutes. When the answer is
 older, the first suggestion waits up to two seconds for a fresh one
 (Discord allows three), so opening the field after a pause already shows
 a branch pushed a minute ago, without a fetch on the server. A slow
@@ -1411,10 +1411,12 @@ GitHub does not hold the reply: the refresh finishes in the background
 for the next one. A failed lookup is logged as a warning and the last
 answer is kept. The plain names in the list come first, then the matching
 branches with the most recent activity (a push, a new branch, a merge)
-first, leaving out the ones already merged into `main` (GitHub's compare
-call says so per branch; the answers are kept for an hour for a merged
-branch and ten minutes for an open one, a few asked per refresh, and a
-refused call hides nothing). A plain name in the list always stays, and a
+first, leaving out the ones already merged into `main`: a merged
+branch's head is one of `main`'s last 100 commits, which one more call
+returns, so the three calls of a refresh (branches, activity, commits)
+settle every branch at once. The answer is kept for five minutes, a
+refused call keeps the last one (and hides nothing the first time), and
+a branch older than those 100 commits is simply listed. A plain name in the list always stays, and a
 merged branch can still be typed. A second API call, to the repository's activity feed, supplies the
 dates; branches older than its last 100 events are listed after the
 dated ones, by name. Without GitHub, or when the lookup fails, it falls

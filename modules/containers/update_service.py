@@ -50,23 +50,20 @@ GIT_DIR = CONFIG_DIR.parent / ".git"
 # without a fetch on the server. The answer is kept for LIVE_TTL seconds
 # and refreshed in the background: Discord gives autocomplete 3 seconds.
 GITHUB_API = "https://api.github.com"
-LIVE_TTL = 120
+LIVE_TTL = 300
 
 # How long the first suggestion waits for a refresh.
 FRESH_WAIT = 2.0
 
 # Branches already merged into the base branch are left out of the
-# suggestions. GitHub's compare endpoint says it per branch (ahead_by 0),
-# so the answers are kept: a merged branch for an hour, an open one for
-# ten minutes, and at most MERGED_PER_REFRESH are asked per refresh, to
-# stay far below the 60 unauthenticated requests per hour.
+# suggestions. A merged branch's head is one of the base branch's own
+# commits, so one call for the base branch's last 100 commits settles
+# every branch (the branch list already carries each head). That is three
+# calls per refresh, and with the five minute answer time far below the
+# 60 unauthenticated requests per hour.
 BASE_BRANCH = "main"
-MERGED_TTL = 3600
-OPEN_TTL = 600
-MERGED_PER_REFRESH = 10
 
 _live: dict = {"names": [], "times": {}, "merged": set(), "time": 0.0, "running": False}
-_merged_cache: dict[str, tuple[float, bool]] = {}
 _tasks: set[asyncio.Task] = set()
 
 _GITHUB_URL = re.compile(
@@ -154,15 +151,28 @@ async def _github_get(owner: str, repo: str, path: str, params: dict):
             return await response.json()
 
 
-async def _fetch_branches(owner: str, repo: str) -> list[str]:
-    """Branch names from the GitHub API (the first 100). Raises on errors."""
+async def _fetch_branches(owner: str, repo: str) -> dict[str, str]:
+    """{branch name: head commit} from the GitHub API (the first 100). Raises on errors."""
     data = await _github_get(owner, repo, "branches", {"per_page": "100"})
+    heads = {}
 
-    return [
-        item["name"]
+    for item in data:
+        if isinstance(item, dict) and isinstance(item.get("name"), str):
+            commit = item.get("commit") if isinstance(item.get("commit"), dict) else {}
+            heads[item["name"]] = str(commit.get("sha") or "")
+
+    return heads
+
+
+async def _fetch_main_commits(owner: str, repo: str) -> set[str]:
+    """The hashes of the last 100 commits of the base branch. Raises on errors."""
+    data = await _github_get(owner, repo, "commits", {"sha": BASE_BRANCH, "per_page": "100"})
+
+    return {
+        item["sha"]
         for item in data
-        if isinstance(item, dict) and isinstance(item.get("name"), str)
-    ]
+        if isinstance(item, dict) and isinstance(item.get("sha"), str)
+    }
 
 
 async def _fetch_activity(owner: str, repo: str) -> dict[str, str]:
@@ -194,94 +204,44 @@ async def _fetch_activity(owner: str, repo: str) -> dict[str, str]:
     return times
 
 
-async def _fetch_ahead(owner: str, repo: str, base: str, name: str) -> int:
-    """How many commits `name` has that `base` does not; 0 means merged."""
-    data = await _github_get(owner, repo, f"compare/{base}...{quote(name, safe='/')}", {})
-    ahead = data.get("ahead_by") if isinstance(data, dict) else None
-
-    if not isinstance(ahead, int):
-        raise RuntimeError("unexpected answer")
-
-    return ahead
-
-
-async def _merged_names(repo: tuple[str, str], names: list[str]) -> set[str]:
-    """The branches among `names` that are merged into BASE_BRANCH."""
-    if BASE_BRANCH not in names:
-        return set()
-
-    now = time.time()
-    asked = 0
-
-    for name in names:
-        if name == BASE_BRANCH:
-            continue
-
-        cached = _merged_cache.get(name)
-
-        if cached and now - cached[0] < (MERGED_TTL if cached[1] else OPEN_TTL):
-            continue
-
-        if asked >= MERGED_PER_REFRESH:
-            break
-
-        asked += 1
-
-        try:
-            ahead = await _fetch_ahead(*repo, BASE_BRANCH, name)
-        except Exception as ex:
-            # Most likely the rate limit: stop, and show what is not known.
-            logger.warning("[update] Merged state of %s from GitHub failed: %s", name, ex)
-            break
-
-        _merged_cache[name] = (now, ahead == 0)
-
-    for gone in set(_merged_cache) - set(names):
-        del _merged_cache[gone]
-
-    return {name for name in names if _merged_cache.get(name, (0.0, False))[1]}
-
-
 async def refresh_branches() -> None:
     """
-    Ask GitHub for the branches and when each last changed. A failure
-    keeps the last answer; the time is stored either way, so a failing
-    lookup is not repeated at once. Without the activity, the branches
-    are still listed, just not ordered by date.
+    Ask GitHub for the branches, when each last changed and which are
+    merged into the base branch (three calls, asked at the same time). A
+    failure keeps the last answer for that part; the time is stored
+    either way, so a failing lookup is not repeated at once. Without the
+    activity the branches are not ordered by date; without the commits
+    nothing is newly marked as merged.
     """
     repo = github_repo()
 
     if repo is None:
         return
 
-    try:
-        names = await _fetch_branches(*repo)
-    except Exception as ex:
-        logger.warning("[update] Branch list from GitHub failed: %s", ex)
-        names = None
+    results = await asyncio.gather(
+        _fetch_branches(*repo),
+        _fetch_activity(*repo),
+        _fetch_main_commits(*repo),
+        return_exceptions=True,
+    )
+    heads, times, commits = results
 
-    try:
-        times = await _fetch_activity(*repo) if names is not None else None
-    except Exception as ex:
-        logger.warning("[update] Branch activity from GitHub failed: %s", ex)
-        times = {}
-
-    merged: set[str] | None = None
-
-    if names is not None:
-        try:
-            merged = await _merged_names(repo, names)
-        except Exception as ex:
-            logger.warning("[update] Merged branches from GitHub failed: %s", ex)
+    for label, result in (("Branch list", heads), ("Branch activity", times), ("Main's commits", commits)):
+        if isinstance(result, Exception):
+            logger.warning("[update] %s from GitHub failed: %s", label, result)
 
     _live["time"] = time.time()
 
-    if names is not None:
-        _live["names"] = sorted({n for n in names if valid_branch(n)})
-        _live["times"] = times or {}
+    if isinstance(heads, Exception):
+        return
 
-        if merged is not None:
-            _live["merged"] = merged
+    _live["names"] = sorted({n for n in heads if valid_branch(n)})
+    _live["times"] = times if not isinstance(times, Exception) else {}
+
+    if not isinstance(commits, Exception):
+        _live["merged"] = {
+            name for name, sha in heads.items() if name != BASE_BRANCH and sha and sha in commits
+        }
 
 
 def _start_refresh() -> asyncio.Task | None:

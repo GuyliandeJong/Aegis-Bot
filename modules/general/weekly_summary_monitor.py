@@ -6,6 +6,8 @@ import json
 import os
 from datetime import datetime
 
+import discord
+
 from config.paths import DATA_DIR
 from core.base_monitor import BaseMonitor
 from core import activity_log, modules
@@ -158,6 +160,7 @@ class WeeklySummaryMonitor(BaseMonitor):
             ),
             fields=fields,
             exempt=True,
+            thread_name=f"Weekly summary {today}",
         )
 
         if self.overflow and message is not None:
@@ -599,23 +602,26 @@ class WeeklySummaryMonitor(BaseMonitor):
 
     async def _post_full_lists(self, message, now: datetime) -> None:
         """
-        Post the lists that did not fit in a thread under the summary,
+        Post the lists that did not fit in the summary's thread, or in a
+        new thread under it when the summary is in the channel itself,
         or below it when the bot may not create threads.
         """
         target = message.channel
 
-        try:
-            target = await message.create_thread(
-                name=f"Weekly summary {now.strftime('%Y-%m-%d')}",
-                # Seven days, then Discord archives it; it stays readable.
-                auto_archive_duration=10080,
-            )
-        except Exception as ex:
-            logger.warning(
-                "[WeeklySummary] Could not create a thread, posting the "
-                "lists in the channel: %s",
-                ex,
-            )
+        if not isinstance(target, discord.Thread):
+            try:
+                target = await message.create_thread(
+                    name=f"Weekly summary {now.strftime('%Y-%m-%d')}",
+                    # Seven days, then Discord archives it; it stays
+                    # readable.
+                    auto_archive_duration=10080,
+                )
+            except Exception as ex:
+                logger.warning(
+                    "[WeeklySummary] Could not create a thread, posting "
+                    "the lists in the channel: %s",
+                    ex,
+                )
 
         for heading, lines in self.overflow:
             chunk = f"**{heading}**"

@@ -40,11 +40,17 @@ class NotificationService:
         fields: list[tuple[str, str, bool]] | None = None,
         content: str | None = None,
         view: discord.ui.View | None = None,
+        thread_name: str | None = None,
     ):
         """
         Post an embed in the configured alert channel.
 
-        Returns the sent message, or None when the channel is missing.
+        With `thread_name` the channel only gets a short note, and the
+        embed is posted in a new thread started from it (in the channel
+        itself when the bot may not create threads).
+
+        Returns the sent message (in the thread, when there is one), or
+        None when the channel is missing.
         A caller passing a `view` must assign the returned message to
         `view.message` (see utils/open_messages.py).
 
@@ -88,12 +94,48 @@ class NotificationService:
             text="Aegis-Bot"
         )
 
-        return await channel.send(
+        allowed = discord.AllowedMentions(users=True)
+        target = channel
+
+        if thread_name:
+            starter = None
+
+            try:
+                starter = await channel.send(
+                    embed=discord.Embed(
+                        title=title,
+                        description=(
+                            f"{description}\n\nThe full message is in "
+                            "the thread below."
+                        ),
+                        color=color,
+                    ),
+                )
+                target = await starter.create_thread(
+                    name=thread_name[:100],
+                    # Seven days, then Discord archives it; it stays
+                    # readable.
+                    auto_archive_duration=10080,
+                )
+            except Exception as ex:
+                logger.warning(
+                    "[NotificationService] Could not post in a thread, "
+                    "posting in the channel: %s",
+                    ex,
+                )
+                target = channel
+
+                # The note promises a thread that does not exist.
+                if starter is not None:
+                    try:
+                        await starter.delete()
+                    except Exception:
+                        pass
+
+        return await target.send(
             content=content,
             embed=embed,
-            allowed_mentions=discord.AllowedMentions(
-                users=True
-            ),
+            allowed_mentions=allowed,
             view=view,
         )
 
@@ -108,6 +150,7 @@ class NotificationService:
         level: str = "info",
         exempt: bool = False,
         view: discord.ui.View | None = None,
+        thread_name: str | None = None,
     ):
         """
         Send a formatted notification to the configured alert channel.
@@ -168,6 +211,7 @@ class NotificationService:
             fields=fields,
             content=content,
             view=view,
+            thread_name=thread_name,
         )
 
         if message is None:
@@ -353,12 +397,15 @@ class NotificationService:
         content: str | None = None,
         exempt: bool = False,
         view: discord.ui.View | None = None,
+        thread_name: str | None = None,
     ):
         """
         Send an informational notification, optionally with buttons.
 
         `exempt` posts it during maintenance too, for scheduled
         reports such as the weekly summary that are not alerts.
+        `thread_name` posts the full message in a thread under a short
+        note in the channel (see _post).
         """
 
         return await self._send(
@@ -370,6 +417,7 @@ class NotificationService:
             level="info",
             exempt=exempt,
             view=view,
+            thread_name=thread_name,
         )
 
     async def warning(

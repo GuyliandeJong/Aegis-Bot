@@ -681,10 +681,12 @@ WATCHTOWER_CONTAINER=watchtower
 Disk growth is measured from one summary to the next, so the first
 summary only shows current usage. Completed torrents and Jellyfin copies are
 listed in full, with readable titles ("Inception (2010)", "Fallout —
-S02E03") and their size. When a list does not fit in the summary, the
-bot opens a thread under it with the complete list; it needs the
-"Create Public Threads" permission in the alert channel for that, and
-otherwise posts the list below the summary. "🆕 New in Jellyfin" lists
+S02E03") and their size. The summary itself is posted in a thread named
+"Weekly summary 2026-12-06", under a short note in the alert channel, so
+it does not push the alerts away; a list that does not fit in the summary
+goes in the same thread. The bot needs "Create Public Threads" and "Send
+Messages in Threads" in the alert channel for that; without them the
+summary is posted in the channel itself. "🆕 New in Jellyfin" lists
 the movies ("Arrival (2016)") and episodes ("Fallout — Season 2: 3
 episodes", or "Fallout — S02E03" for one) added to each configured
 Jellyfin server that week, by the date Jellyfin added them, with the

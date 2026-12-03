@@ -1686,6 +1686,16 @@ EXPECTED = {
         "completed alert : **cairn1.1.638(95532)\\_win\\_gog**",
         "error alert     : **cairn1.1.638(95532)\\_win\\_gog** is in a qBittorrent error state.",
     ],
+    "check_summary_thread.py": [
+        "('channel', 'Weekly summary', 'The full message is in the thread below.')",
+        "('create thread', 'Weekly summary 2026-12-06', 10080)",
+        "('thread Weekly summary 2026-12-06', 'Weekly summary')",
+        "returned message is in the thread: True",
+        "('note deleted',)",
+        "returned message is in the channel: True",
+        "== no thread requested == ['channel']",
+        "== full list goes to the same thread == ['thread Weekly summary 2026-12-06']",
+    ],
     "check_restart.py": [
         "after view 5 timed out: ['1']",
         "owner after view stopped: transfer",

@@ -8,6 +8,7 @@ from modules.torrents.qbittorrent_service import QBittorrentService
 from modules.torrents.torrent_requesters import mention_for
 from utils.formatting import format_bytes, format_compact_duration
 from utils.logger import logger
+from discord.utils import escape_markdown
 
 
 class TorrentMonitor(BaseMonitor):
@@ -376,7 +377,7 @@ class TorrentMonitor(BaseMonitor):
         )
 
         description = (
-            f"**{name}**"
+            f"**{escape_markdown(name)}**"
         )
 
         if completion_on > 0:

@@ -8,6 +8,7 @@ from modules.torrents.torrent_action_tracker import consume_expected_action
 from modules.torrents.torrent_requesters import mention_for
 from utils.formatting import format_compact_duration
 from utils.logger import logger
+from discord.utils import escape_markdown
 
 
 class TorrentHealthMonitor:
@@ -167,7 +168,7 @@ class TorrentHealthMonitor:
         await self.notification_service.warning(
             title="⚠️ Torrent Stalled",
             description=(
-                f"**{name}** has had zero download speed for "
+                f"**{escape_markdown(name)}** has had zero download speed for "
                 f"{self.format_duration(stalled_for)}."
             ),
             fields=[
@@ -195,7 +196,7 @@ class TorrentHealthMonitor:
 
         await self.notification_service.warning(
             title="⚠️ Torrent Error",
-            description=f"**{name}** is in a qBittorrent error state.",
+            description=f"**{escape_markdown(name)}** is in a qBittorrent error state.",
             fields=[
                 (
                     "State",
@@ -270,7 +271,7 @@ class TorrentHealthMonitor:
                     if expected_action != "resume":
                         await self.notify_status(
                             "▶️ Torrent Resumed",
-                            f"**{name}** is downloading again.",
+                            f"**{escape_markdown(name)}** is downloading again.",
                             torrent,
                         )
 
@@ -284,7 +285,7 @@ class TorrentHealthMonitor:
                     else:
                         await self.notify_status(
                             "▶️ Torrent Started",
-                            f"**{name}** has started downloading from the queue.",
+                            f"**{escape_markdown(name)}** has started downloading from the queue.",
                             torrent,
                         )
 
@@ -296,7 +297,7 @@ class TorrentHealthMonitor:
             ):
                 await self.notify_status(
                     "⚠️ Torrent Stopped",
-                    f"**{name}** stopped downloading.",
+                    f"**{escape_markdown(name)}** stopped downloading.",
                     torrent,
                 )
 
@@ -323,7 +324,7 @@ class TorrentHealthMonitor:
             if entry.get("error_notified", False):
                 await self.notify_status(
                     "✅ Torrent Recovered",
-                    f"**{name}** recovered from its error state.",
+                    f"**{escape_markdown(name)}** recovered from its error state.",
                     torrent,
                     recovered=True,
                 )
@@ -361,7 +362,7 @@ class TorrentHealthMonitor:
                 ):
                     await self.notify_status(
                         "✅ Torrent Recovered",
-                        f"**{name}** resumed downloading after being stalled.",
+                        f"**{escape_markdown(name)}** resumed downloading after being stalled.",
                         torrent,
                         recovered=True,
                     )

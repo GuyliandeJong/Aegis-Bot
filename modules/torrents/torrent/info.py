@@ -11,6 +11,7 @@ from utils.embed_models import EmbedField
 from utils.embeds import create_embed
 from utils.logger import logger
 from utils.open_messages import ExpiringView
+from discord.utils import escape_markdown
 
 
 
@@ -997,7 +998,7 @@ class TorrentInfoMixin:
             )
 
             lines.append(
-                f"**{name}**\n"
+                f"**{escape_markdown(name)}**\n"
                 f"{category} • "
                 f"{progress * 100:.0f}% • "
                 f"{state}"

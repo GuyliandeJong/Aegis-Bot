@@ -8,6 +8,7 @@ from core.base_monitor import BaseMonitor
 from modules.gamevault.gamevault_service import GameVaultError, GameVaultService
 from utils.formatting import format_bytes
 from utils.logger import logger
+from discord.utils import escape_markdown
 
 
 class LibraryMonitor(BaseMonitor):
@@ -112,10 +113,10 @@ class LibraryMonitor(BaseMonitor):
         lines = []
 
         for game in fresh[: self.LISTED]:
-            line = f"• **{game['title']}**"
+            line = f"• **{escape_markdown(game['title'])}**"
 
             if game["version"]:
-                line += f" ({game['version']})"
+                line += f" ({escape_markdown(game['version'])})"
 
             if game["size"]:
                 line += f" — {format_bytes(game['size'])}"

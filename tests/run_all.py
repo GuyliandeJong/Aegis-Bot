@@ -1675,6 +1675,11 @@ EXPECTED = {
         "after 25 h -> ['\u26a0\ufe0f Torrent Stalled']",
         "after 30 h -> no alert",
     ],
+    "check_alert_escaping.py": [
+        "new game alert  : \u2022 **setupcairn-\\_on\\_the\\_trail\\_deep\\_water** (1.1.638\\_x) \u2014 5.86 KiB",
+        "completed alert : **cairn1.1.638(95532)\\_win\\_gog**",
+        "error alert     : **cairn1.1.638(95532)\\_win\\_gog** is in a qBittorrent error state.",
+    ],
     "check_restart.py": [
         "after view 5 timed out: ['1']",
         "owner after view stopped: transfer",

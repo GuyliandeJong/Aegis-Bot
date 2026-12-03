@@ -11,6 +11,7 @@ from modules.torrents.qbittorrent_service import QBittorrentService
 from modules.torrents.torrent_requesters import mention_for
 from utils.formatting import format_compact_duration
 from utils.logger import logger
+from discord.utils import escape_markdown
 
 
 class DeadTorrentMonitor(BaseMonitor):
@@ -170,7 +171,7 @@ class DeadTorrentMonitor(BaseMonitor):
         await self.notification_service.warning(
             title="Dead Torrent Removed",
             description=(
-                f"**{name}** made no progress for {waited} "
+                f"**{escape_markdown(name)}** made no progress for {waited} "
                 f"(at {float(entry.get('progress') or 0) * 100:.0f}%) and was "
                 f"removed{' with its files' if delete_files else ', its files kept'}."
                 "\n\nSearch again for a release with more seeders."

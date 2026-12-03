@@ -1,5 +1,6 @@
 """Torrent list command implementation and pagination preparation."""
 import discord
+from discord.utils import escape_markdown
 from modules.torrents.torrent.views import TorrentListView
 from modules.torrents.qbittorrent_service import QBittorrentService
 from utils import theme
@@ -332,7 +333,7 @@ class TorrentListMixin:
             )
         )
         return (
-            f"**{name}**\n"
+            f"**{escape_markdown(name)}**\n"
             f"{progress_bar} • {state}\n"
             f"↓ {download_speed} • "
             f"↑ {upload_speed} • "

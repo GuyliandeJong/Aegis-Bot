@@ -10,6 +10,9 @@
     /gamevault untrack <game> stop following it (always wins)
     /gamevault tracking       which games are followed, and why
     /gamevault updates <game> look for newer releases of one game now
+    /gamevault repackage <game> <torrent>
+                              offer to pack a finished download as a new
+                              version of a game (administrators)
 
 Reads use the GameVault user behind GAMEVAULT_API_KEY; the replies are
 private. Re-indexing needs that user to be an administrator in
@@ -27,10 +30,11 @@ from discord.ext import commands
 
 import time
 
-from modules.gamevault import tracking, update_engine, update_monitor
+from modules.gamevault import repackage_monitor, tracking, update_engine, update_monitor
 from modules.gamevault.gamevault_service import GameVaultError, GameVaultService
 from modules.gamevault.update_view import UpdatesView, describe
 from modules.torrents import pc_library
+from modules.torrents.qbittorrent_service import QBittorrentService
 from utils import theme
 from utils.embed_models import EmbedField
 from utils.embeds import create_embed
@@ -543,6 +547,102 @@ class GameVaultCog(commands.Cog):
     @updates.autocomplete("game")
     async def updates_titles(self, interaction: discord.Interaction, current: str):
         return await self._titles_for(interaction, current)
+
+    @gamevault.command(
+        name="repackage",
+        description="Offer to pack a finished PC download as a new version of a game.",
+    )
+    @app_commands.describe(
+        game="The game, as listed in GameVault.",
+        torrent="A finished download in the PC category.",
+    )
+    @guarded
+    async def repackage(self, interaction: discord.Interaction, game: str, torrent: str):
+        if not await self._admin_only(interaction):
+            return
+
+        if repackage_monitor.target_dir() is None:
+            await interaction.response.send_message(
+                "Repackaging is off: set GAMEVAULT_REPACKAGE_DIR (see the docs).", ephemeral=True
+            )
+            return
+
+        await interaction.response.defer(ephemeral=True)
+
+        try:
+            entries = await self._library()
+        except GameVaultError as ex:
+            await interaction.followup.send(str(ex), ephemeral=True)
+            return
+
+        key = self._find(entries, game)
+
+        if key is None:
+            await interaction.followup.send(
+                f"No single game in GameVault matches `{discord.utils.escape_markdown(game)[:80]}`.",
+                ephemeral=True,
+            )
+            return
+
+        found = [t for t in await self._finished() if str(t.get("hash", "")).lower() == torrent.lower()]
+
+        if not found:
+            await interaction.followup.send(
+                "That download is not finished or not in the PC category.", ephemeral=True
+            )
+            return
+
+        digest = str(found[0]["hash"]).lower()
+        state = tracking.load()
+        tracking.mark_downloaded(
+            state, key, {"hash": digest, "name": found[0].get("name", ""), "manual": True}
+        )
+        state["games"][key]["title"] = entries[key]["title"]
+
+        # Offer it again even when it was offered or packed before.
+        state["offered"] = [h for h in state["offered"] if h != digest]
+        state["repackaged"].pop(digest, None)
+        tracking.save(state)
+
+        await interaction.followup.send(
+            f"**{discord.utils.escape_markdown(entries[key]['title'])}**: "
+            f"`{found[0].get('name', '')[:120]}` is queued. Within a minute "
+            "\"Update Downloaded\" appears in the alert channel with the button that packs it.",
+            ephemeral=True,
+        )
+
+    async def _finished(self) -> list[dict]:
+        """Finished downloads in the PC category."""
+        service = QBittorrentService()
+
+        try:
+            torrents = await service.get_torrents(category=repackage_monitor.CATEGORY)
+        finally:
+            await service.close()
+
+        return [t for t in torrents if repackage_monitor.complete(t)]
+
+    @repackage.autocomplete("game")
+    async def repackage_games(self, interaction: discord.Interaction, current: str):
+        return await self._titles_for(interaction, current)
+
+    @repackage.autocomplete("torrent")
+    async def repackage_torrents(self, interaction: discord.Interaction, current: str):
+        if not _is_admin(interaction.user):
+            return []
+
+        try:
+            torrents = await self._finished()
+        except Exception:
+            return []
+
+        wanted = current.strip().lower()
+
+        return [
+            app_commands.Choice(name=str(t.get("name", ""))[:100], value=str(t["hash"]).lower())
+            for t in sorted(torrents, key=lambda t: t.get("completion_on", 0), reverse=True)
+            if wanted in str(t.get("name", "")).lower()
+        ][:25]
 
 
 async def setup(bot: commands.Bot):

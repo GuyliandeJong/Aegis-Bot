@@ -318,6 +318,25 @@ async def main():
     UM.load_tracked = real_load
     print("  the commands keep their options:", {c.name: [p.name for p in c.parameters] for c in GCmd.GameVaultCog.gamevault.commands if c.parameters})
 
+    class FinishedQbt:
+        async def get_torrents(self, category=None):
+            return [{"name": "cairn1.1.638(95532)_win_gog", "hash": "ABC123", "category": "PC", "progress": 1.0, "completion_on": 5},
+                    {"name": "Still.Going", "hash": "def456", "category": "PC", "progress": 0.4, "completion_on": 0}]
+        async def close(self): pass
+    GCmd.QBittorrentService = FinishedQbt
+    import modules.gamevault.repackage_monitor as RMon
+    os.environ.pop("GAMEVAULT_REPACKAGE_DIR", None)
+    i = Interaction(); await cog.repackage.callback(cog, i, "Hades II", "abc123"); print("  repackage while off ->", i.log[0][1][:40])
+    os.environ["GAMEVAULT_REPACKAGE_DIR"] = "/games/_updates"
+    i = Interaction(admin=False); await cog.repackage.callback(cog, i, "Hades II", "abc123"); print("  repackage by a member ->", i.log)
+    i = Interaction(); await cog.repackage.callback(cog, i, "Hades II", "def456"); print("  repackage of an unfinished download ->", i.log[1][1][:48])
+    state = tracking.load(); state["offered"].append("abc123"); tracking.save(state)
+    i = Interaction(); await cog.repackage.callback(cog, i, "Hades II", "ABC123"); print("  repackage ->", i.log[1][1][:70])
+    state = tracking.load(); key = next(k for k, g in state["games"].items() if "abc123" in g.get("downloads", {}))
+    print("  queued for the monitor:", state["games"][key]["title"], "|", sorted(state["games"][key]["downloads"]), "| offered again:", "abc123" not in state["offered"])
+    print("  suggestions:", [c.name for c in await cog.repackage_torrents(Interaction(), "")], "| for a member:", await cog.repackage_torrents(Interaction(admin=False), ""))
+    del os.environ["GAMEVAULT_REPACKAGE_DIR"]
+
     saved = os.environ.pop("JACKETT_API_KEY")
     i = Interaction(); await cog.updates.callback(cog, i, "Hades II"); print("  no Jackett ->", i.log)
     os.environ["JACKETT_API_KEY"] = saved

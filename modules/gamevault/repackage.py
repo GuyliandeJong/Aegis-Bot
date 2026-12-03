@@ -93,11 +93,28 @@ def version_tag(label: str) -> str:
     return label if re.fullmatch(r"(?i)v\d[\w.\-+]*", label) else "v" + re.sub(r"[^\w.\-+]", "", label)
 
 
-def new_name(existing: str | None, title: str, tag: str, ext: str) -> str:
+def installer_set(source: Path) -> bool:
+    """
+    Whether a download is an installer (a GOG setup_*.exe, usually with
+    .bin parts) and not a game to run from its folder. GameVault reads a
+    "(W_P)" in the name as "portable" and would not run the installer.
+    """
+    if source.is_file():
+        return False
+
+    for pattern in ("setup*.exe", "*/setup*.exe"):
+        if any(source.glob(pattern)) or any(source.glob(pattern.replace("setup", "SETUP"))):
+            return True
+
+    return False
+
+
+def new_name(existing: str | None, title: str, tag: str, ext: str, installer: bool = False) -> str:
     """
     The archive's name. With an existing file name its tags are kept and
     only the version is replaced ("Hades II (2024) (v1.0.0).7z" becomes
     "Hades II (2024) (v1.1.0).7z"); without one, "<title> (<tag>)<ext>".
+    For an installer set a kept "(W_P)" (portable) becomes "(W_S)" (setup).
     """
     if existing:
         stem = os.path.splitext(os.path.basename(existing))[0]
@@ -108,6 +125,9 @@ def new_name(existing: str | None, title: str, tag: str, ext: str) -> str:
             stem = f"{stem} ({tag})"
     else:
         stem = f"{title} ({tag})"
+
+    if installer:
+        stem = stem.replace("(W_P)", "(W_S)")
 
     # One name, never a path; nothing a file system or GameVault would mind.
     stem = re.sub(r"[\\/:*?\"<>|\x00-\x1f]", " ", stem)

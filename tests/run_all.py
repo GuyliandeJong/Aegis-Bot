@@ -1602,6 +1602,8 @@ EXPECTED = {
         'a name with no version gets one: Stoneshard (v2.0).zip | Game (EA) (2025) (v3).zip',
         'no file to follow: Final Fantasy XVI (v1.2.0).7z | a title that is not a file name: A B C D (v1).zip',
         'a path in the old name is dropped: Game (v2).zip',
+        'installer sets: True True | a portable game, a single file: False False',
+        'an installer set is not tagged portable: Cairn (v1.1.638) (W_S) (2026).7z | a portable game keeps it: Cairn (v1.1.638) (W_P) (2026).7z',
         "tags: ['v1.2.0', 'v20598772', 'v1.2', 'v77'] | from release names: ['v2.1.3', 'v5555', 'v2023.11.14']",
         'most used wins: .7z | a tie prefers 7z: .7z | none known: .zip | only formats it cannot make: .zip',
         'the setting wins: .zip .tar',

@@ -1093,7 +1093,9 @@ Packing:
    GameVault already has for the game with only the version replaced:
    `Hades II (2024) (v1.0.0).7z` becomes `Hades II (2024) (v1.1.0).7z`.
    The year and tags like `(EA)` stay, so GameVault 17 files it as a new
-   version of the same game. The version is the one in the release name,
+   version of the same game. A `(W_P)` (portable) tag becomes `(W_S)`
+   (setup) when the download is an installer set (a `setup*.exe`, as GOG
+   ships), because GameVault would otherwise not run the installer. The version is the one in the release name,
    else its build number (`(v20598772)`), else the date of the download
    (`(v2026.11.28)`).
 3. The format follows your library: `GAMEVAULT_REPACKAGE_FORMAT=auto` uses

@@ -113,6 +113,13 @@ async def main():
     print("  the version is replaced, other tags stay:", R.new_name("Hades II (2024) (v1.0.0).7z", "Hades II", "v1.1.0", ".7z"))
     print("  a name with no version gets one:", R.new_name("Stoneshard.zip", "Stoneshard", "v2.0", ".zip"), "|", R.new_name("Game (EA) (2025).zip", "Game", "v3", ".zip"))
     print("  no file to follow:", R.new_name(None, "Final Fantasy XVI", "v1.2.0", ".7z"), "| a title that is not a file name:", R.new_name(None, "A/B: C*? <D>", "v1", ".zip"))
+    import tempfile
+    from pathlib import Path as P
+    gog = P(tempfile.mkdtemp()); (gog / "DLC").mkdir(); (gog / "setup_game_1.0_(1).exe").write_bytes(b"x"); (gog / "setup_game_1.0_(1)-1.bin").write_bytes(b"x")
+    nested = P(tempfile.mkdtemp()); (nested / "game_win_gog").mkdir(); (nested / "game_win_gog" / "setup_game.exe").write_bytes(b"x")
+    portable = P(tempfile.mkdtemp()); (portable / "Game.exe").write_bytes(b"x")
+    print("  installer sets:", R.installer_set(gog), R.installer_set(nested), "| a portable game, a single file:", R.installer_set(portable), R.installer_set(gog / "setup_game_1.0_(1).exe"))
+    print("  an installer set is not tagged portable:", R.new_name("Cairn (v1.0.0) (W_P) (2026).7z", "Cairn", "v1.1.638", ".7z", True), "| a portable game keeps it:", R.new_name("Cairn (v1.0.0) (W_P) (2026).7z", "Cairn", "v1.1.638", ".7z", False))
     print("  a path in the old name is dropped:", R.new_name("../../etc/Game (v1).zip", "Game", "v2", ".zip"))
     print("  tags:", [R.version_tag(x) for x in ("v1.2.0", "build 20598772", "1.2", "Build_77")], "| from release names:", [RM.tag_for(n, 1_700_000_000) for n in ("Game.v2.1.3-G", "Game Build 5555-G", "Game-Group")])
 

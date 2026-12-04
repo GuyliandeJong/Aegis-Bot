@@ -50,3 +50,8 @@ services:
       # mounted writable on top of the read-only /games above. The bot
       # can then change nothing else in your game library.
       # - /path/to/games/_updates:/games/_updates
+      # New games (GAMEVAULT_REPACKAGE_NEW_DIR=/games/Windows in .env) need
+      # a second writable mount of the folder your games live in. That
+      # lets the bot write there, so add it only if you want new downloads
+      # packed into your library by themselves.
+      # - /path/to/games/Windows:/games/Windows

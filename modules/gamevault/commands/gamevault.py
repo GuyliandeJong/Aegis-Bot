@@ -12,7 +12,8 @@
     /gamevault updates <game> look for newer releases of one game now
     /gamevault repackage <game> <torrent>
                               offer to pack a finished download as a new
-                              version of a game (administrators)
+                              version of a game, or as a new game when the
+                              name is not in GameVault (administrators)
 
 Reads use the GameVault user behind GAMEVAULT_API_KEY; the replies are
 private. Re-indexing needs that user to be an administrator in
@@ -326,6 +327,16 @@ class GameVaultCog(commands.Cog):
         ][:25]
 
     @staticmethod
+    def _matches(entries: dict, key: str) -> list[str]:
+        """The keys of the games called `key` (already normalised), exactly or by its words."""
+        if key in entries:
+            return [key]
+
+        words = key.split()
+
+        return [k for k in entries if all(word in k.split() for word in words)]
+
+    @staticmethod
     def _find(entries: dict, text: str) -> str | None:
         """The key of the game called `text`, exactly or by its words."""
         key = pc_library.normalise(text)
@@ -553,7 +564,7 @@ class GameVaultCog(commands.Cog):
         description="Offer to pack a finished PC download as a new version of a game.",
     )
     @app_commands.describe(
-        game="The game, as listed in GameVault.",
+        game="A game in GameVault, or the title of a new game.",
         torrent="A finished download in the PC category.",
     )
     @guarded
@@ -561,7 +572,7 @@ class GameVaultCog(commands.Cog):
         if not await self._admin_only(interaction):
             return
 
-        if repackage_monitor.target_dir() is None:
+        if repackage_monitor.target_dir() is None and repackage_monitor.new_dir() is None:
             await interaction.response.send_message(
                 "Repackaging is off: set GAMEVAULT_REPACKAGE_DIR (see the docs).", ephemeral=True
             )
@@ -575,14 +586,28 @@ class GameVaultCog(commands.Cog):
             await interaction.followup.send(str(ex), ephemeral=True)
             return
 
-        key = self._find(entries, game)
+        title = " ".join(game.split())[:100]
+        key = pc_library.normalise(title)
 
-        if key is None:
+        if not key:
+            await interaction.followup.send("Give the game's title.", ephemeral=True)
+            return
+
+        matches = self._matches(entries, key)
+
+        if len(matches) > 1:
             await interaction.followup.send(
-                f"No single game in GameVault matches `{discord.utils.escape_markdown(game)[:80]}`.",
+                f"`{discord.utils.escape_markdown(title)[:80]}` matches {len(matches)} games in GameVault. "
+                "Pick one from the list, or type the full title of a new game.",
                 ephemeral=True,
             )
             return
+
+        new_game = not matches
+
+        if matches:
+            key = matches[0]
+            title = entries[key]["title"]
 
         found = [t for t in await self._finished() if str(t.get("hash", "")).lower() == torrent.lower()]
 
@@ -595,17 +620,22 @@ class GameVaultCog(commands.Cog):
         digest = str(found[0]["hash"]).lower()
         state = tracking.load()
         tracking.mark_downloaded(
-            state, key, {"hash": digest, "name": found[0].get("name", ""), "manual": True}
+            state, key, {"hash": digest, "name": found[0].get("name", ""), "manual": True, "new": new_game}
         )
-        state["games"][key]["title"] = entries[key]["title"]
+        state["games"][key]["title"] = title
 
         # Offer it again even when it was offered or packed before.
         state["offered"] = [h for h in state["offered"] if h != digest]
         state["repackaged"].pop(digest, None)
         tracking.save(state)
 
+        kind = (
+            "A new game, not in GameVault yet: it will be named from this title. "
+            if new_game
+            else ""
+        )
         await interaction.followup.send(
-            f"**{discord.utils.escape_markdown(entries[key]['title'])}**: "
+            f"{kind}**{discord.utils.escape_markdown(title)}**: "
             f"`{found[0].get('name', '')[:120]}` is queued. Within a minute "
             "\"Update Downloaded\" appears in the alert channel with the button that packs it.",
             ephemeral=True,
@@ -624,7 +654,14 @@ class GameVaultCog(commands.Cog):
 
     @repackage.autocomplete("game")
     async def repackage_games(self, interaction: discord.Interaction, current: str):
-        return await self._titles_for(interaction, current)
+        choices = await self._titles_for(interaction, current)
+        typed = " ".join(current.split())[:100]
+
+        # Free text is allowed: a title that is not in GameVault is a new game.
+        if typed and typed.lower() not in [c.value.lower() for c in choices]:
+            choices = [app_commands.Choice(name=f"New game: {typed}"[:100], value=typed)] + choices[:24]
+
+        return choices
 
     @repackage.autocomplete("torrent")
     async def repackage_torrents(self, interaction: discord.Interaction, current: str):

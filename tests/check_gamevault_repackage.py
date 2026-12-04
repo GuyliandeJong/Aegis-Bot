@@ -48,6 +48,9 @@ LIBRARY = [
 ]
 
 
+NEWDIR = WORK / "windows"; NEWDIR.mkdir(exist_ok=True)
+
+
 class FakeQbt:
     torrents = []
     deleted = []
@@ -71,7 +74,9 @@ class FakeGV:
             raise RM.GameVaultError("GameVault did not answer.")
         extra = [{"id": 900 + n, "title": p.stem, "file_path": f"/files/_updates/{p.name}", "created_at": "2026-11-29T10:00:00.000Z"} for n, p in enumerate(sorted(TARGET.iterdir()))
                  if FakeGV.lists_new_files and not p.name.endswith(R.PARTIAL)]
-        return LIBRARY + extra
+        windows = [{"id": 950 + n, "title": p.stem, "file_path": f"/files/Windows/{p.parent.name}/{p.name}", "created_at": "2026-11-29T10:00:00.000Z"}
+                   for n, p in enumerate(sorted(NEWDIR.rglob("*"))) if p.is_file() and FakeGV.lists_new_files and not p.name.endswith(R.PARTIAL)]
+        return LIBRARY + extra + windows
     async def reindex(self):
         FakeGV.reindexed += 1; return (0, 0)
 
@@ -203,7 +208,7 @@ async def main():
     print("  written:", sorted(set(tree(GAMES_DIR)) - set(snapshot)), "| nothing else changed:", set(snapshot) <= set(tree(GAMES_DIR)))
     done = notes.sent[-1]
     print("  result:", done[0], "|", done[1], "|", done[2].replace("\n", " / ")[:230])
-    print("  the torrent was removed with its files:", FakeQbt.deleted, "| re-index asked:", FakeGV.reindexed, "(not needed: listed at once)")
+    print("  the torrent was removed with its files:", FakeQbt.deleted, "| re-index asked:", FakeGV.reindexed, "(asked right after packing)")
     print("  recorded:", {h: v["status"] for h, v in tracking.load()["repackaged"].items()}, "| the download folder is still there for qBittorrent to delete:", (GAMES_DIR / "Final.Fantasy.XVI.v1.2.0-Group").exists())
 
     print("\n== variations of the job ==")
@@ -219,6 +224,8 @@ async def main():
         return n
     n = await job("Stoneshard.v0.10.0-G", "s1")
     print("  the name follows the file in GameVault:", sorted(p.name for p in TARGET.iterdir() if "Stoneshard" in p.name), "|", n.sent[-1][1])
+    n = await job("Brand.New.Game.v1.0.2-G", "s20", key="brand new game 1", title="Brand New Game: Deluxe", tag="v1.0.2")
+    print("  a game that is not in GameVault is named from its title:", sorted(p.name for p in TARGET.iterdir() if "Brand" in p.name), "|", n.sent[-1][0])
     n = await job("Stoneshard.v0.11.0-G", "s2", tag="v0.11.0", GAMEVAULT_REPACKAGE_DELETE_SOURCE="false")
     print("  delete switched off:", n.sent[-1][1], "| deleted:", FakeQbt.deleted, "|", n.sent[-1][2].splitlines()[-1])
     FakeGV.lists_new_files = False
@@ -266,6 +273,31 @@ async def main():
     print("  messages:", [(n[0], n[1]) for n in notes.sent], "| removed:", FakeQbt.deleted, "| archive:", sorted(p.name for p in TARGET.iterdir() if "Fantasy" in p.name))
     await mon.check(); await settle(mon); print("  the next minute -> messages:", len(notes.sent))
     os.environ.pop("GAMEVAULT_REPACKAGE_AUTO")
+
+    print("\n== new games ==")
+    os.environ["GAMEVAULT_REPACKAGE_NEW_DIR"] = str(NEWDIR)
+    state = tracking.load(); state["offered"] = []; state["repackaged"] = {}; state["new_since"] = 0; state["skipped"] = []; state["games"] = {}; tracking.save(state)
+    old = torrent("Already.There.v1.0-G", "n0"); old["completion_on"] = 1_000
+    make_download("Already.There.v1.0-G", {"a.exe": 100})
+    FakeQbt.torrents = [old]
+    notes = Notes(); mon = RM.RepackageMonitor(notes)
+    await mon.check(); print("  switched on: downloads that are already finished are not touched ->", len(notes.sent), "| from now on:", tracking.load()["new_since"] > 0)
+    since = tracking.load()["new_since"]
+    fresh = torrent("Brand.New.Game.v1.0.2-G", "n1"); fresh["completion_on"] = since + 10
+    known = torrent("Stoneshard.v0.20.0-G", "n2"); known["completion_on"] = since + 10
+    make_download("Brand.New.Game.v1.0.2-G", {"setup_brand.exe": 2000, "data.bin": 1000})
+    FakeQbt.torrents = [old, fresh, known]
+    await mon.check()
+    print("  offered:", [(n[1], n[3]["view"].job["title"], n[3]["view"].job["tag"], n[3]["view"].job["new"]) for n in notes.sent], "| the game GameVault has is left alone:", "n2" in tracking.load()["skipped"])
+    print("  text:", notes.sent[0][2][:150].replace("\n", " / "))
+    await mon.check(); print("  the next minute -> messages:", len(notes.sent))
+    os.environ["GAMEVAULT_REPACKAGE_AUTO"] = "true"
+    state = tracking.load(); state["offered"] = []; tracking.save(state)
+    notes = Notes(); mon = RM.RepackageMonitor(notes); FakeQbt.deleted.clear(); FakeGV.reindexed = 0
+    await mon.check(); await settle(mon)
+    print("  AUTO ->", [(n[0], n[1]) for n in notes.sent], "| in its own folder:", sorted(str(p.relative_to(NEWDIR)) for p in NEWDIR.rglob("*") if p.is_file()))
+    print("  GameVault asked to re-index:", FakeGV.reindexed, "| removed:", FakeQbt.deleted, "|", notes.sent[-1][2].splitlines()[0][:90])
+    os.environ.pop("GAMEVAULT_REPACKAGE_AUTO"); os.environ.pop("GAMEVAULT_REPACKAGE_NEW_DIR")
 
     print("\n== a job that crashes ==")
     async def boom(job): raise RuntimeError("x")

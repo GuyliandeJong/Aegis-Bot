@@ -136,6 +136,14 @@ def new_name(existing: str | None, title: str, tag: str, ext: str, installer: bo
     return (stem or "Game") + ext
 
 
+def folder_name(title: str) -> str:
+    """A folder name for a game's title, like the folders already in the library."""
+    name = re.sub(r"[\\/:*?\"<>|\x00-\x1f]", " ", str(title or ""))
+    name = re.sub(r"\s+", " ", name).strip(" .")
+
+    return name or "Game"
+
+
 def source_stats(source: Path) -> tuple[int, int]:
     """(files, bytes) of a folder or of one file."""
     if source.is_file():

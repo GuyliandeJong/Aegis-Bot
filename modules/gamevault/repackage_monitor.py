@@ -13,6 +13,7 @@ from modules.gamevault import repackage, tracking, update_engine, versions
 from modules.gamevault.gamevault_service import GameVaultError, GameVaultService
 from modules.torrents import pc_library
 from modules.torrents.qbittorrent_service import QBittorrentService
+from modules.torrents.release_name import pc_title
 from utils.formatting import format_bytes
 from utils.logger import logger
 from utils.open_messages import ExpiringView
@@ -31,6 +32,13 @@ def _flag(name: str, default: str) -> bool:
 def target_dir() -> Path | None:
     """GAMEVAULT_REPACKAGE_DIR as the bot sees it; None when off."""
     value = os.getenv("GAMEVAULT_REPACKAGE_DIR", "").strip()
+
+    return Path(value) if value else None
+
+
+def new_dir() -> Path | None:
+    """GAMEVAULT_REPACKAGE_NEW_DIR as the bot sees it: where archives of new games go."""
+    value = os.getenv("GAMEVAULT_REPACKAGE_NEW_DIR", "").strip()
 
     return Path(value) if value else None
 
@@ -145,7 +153,7 @@ class RepackageMonitor(BaseMonitor):
 
     @staticmethod
     def enabled() -> bool:
-        return target_dir() is not None
+        return target_dir() is not None or new_dir() is not None
 
     def start(self, job: dict) -> None:
         if job["hash"] in self._running:
@@ -182,15 +190,28 @@ class RepackageMonitor(BaseMonitor):
             await service.close()
 
         state = tracking.load()
-        known = set(state["offered"]) | set(state["repackaged"]) | self._running
+        known = set(state["offered"]) | set(state["repackaged"]) | set(state["skipped"]) | self._running
         fresh = [t for t in torrents if complete(t) and str(t.get("hash", "")).lower() not in known]
 
         if not fresh:
             return
 
-        jobs = [job for job in (self._job_for(t, state) for t in fresh) if job]
+        jobs = []
+        loose = []
+
+        for torrent in fresh:
+            job = self._job_for(torrent, state)
+
+            if job:
+                jobs.append(job)
+            else:
+                loose.append(torrent)
+
+        if loose and new_dir() is not None:
+            jobs += await self._new_games(loose, state)
 
         if not jobs:
+            tracking.save(state)
             return
 
         for job in jobs:
@@ -203,15 +224,70 @@ class RepackageMonitor(BaseMonitor):
 
         tracking.save(state)
 
+    async def _new_games(self, torrents: list[dict], state: dict) -> list[dict]:
+        """
+        Jobs for finished downloads of games GameVault does not have. Only
+        downloads that finished after this was switched on count, so the
+        downloads already there are not all packed at once.
+        """
+        if not state["new_since"]:
+            state["new_since"] = int(time.time())
+
+            return []
+
+        recent = [t for t in torrents if float(t.get("completion_on", 0) or 0) >= state["new_since"]]
+        old = [t for t in torrents if t not in recent]
+        state["skipped"] = (state["skipped"] + [str(t.get("hash", "")).lower() for t in old])[-500:]
+
+        if not recent:
+            return []
+
+        try:
+            entries = update_engine.group_library(await GameVaultService().library())
+        except GameVaultError as ex:
+            logger.info("[GameVault] New games not checked: %s", ex)
+
+            return []
+
+        jobs = []
+
+        for torrent in recent:
+            name = torrent.get("name", "")
+            digest = str(torrent.get("hash", "")).lower()
+            title = pc_title(name)
+            key = pc_library.normalise(title)
+
+            # Already there (an older version, or a game the bot does not follow): leave it alone.
+            if not key or any(pc_library.matches(entry["title"], name) for entry in entries.values()):
+                state["skipped"].append(digest)
+                continue
+
+            jobs.append({
+                "hash": digest,
+                "key": key,
+                "title": title,
+                "torrent": name,
+                "tag": tag_for(name, torrent.get("completion_on", 0)),
+                "content_path": torrent.get("content_path", ""),
+                "size": int(torrent.get("size", 0) or 0),
+                "new": True,
+            })
+
+        del state["skipped"][:-500]
+
+        return jobs
+
     def _job_for(self, torrent: dict, state: dict) -> dict | None:
         """The job for a finished torrent, or None when it is not an update."""
         digest = str(torrent.get("hash", "")).lower()
         name = torrent.get("name", "")
         key = None
+        is_new = False
 
         for game_key, game in state["games"].items():
             if digest in game.get("downloads", {}):
                 key = game_key
+                is_new = bool(game["downloads"][digest].get("new"))
                 break
 
         if key is None:
@@ -237,18 +313,21 @@ class RepackageMonitor(BaseMonitor):
             "tag": tag_for(name, torrent.get("completion_on", 0)),
             "content_path": torrent.get("content_path", ""),
             "size": int(torrent.get("size", 0) or 0),
+            "new": is_new,
         }
 
     async def _offer(self, job: dict, state: dict) -> None:
         state["offered"].append(job["hash"])
         del state["offered"][:-200]
         view = RepackageView(self, job)
+        what = "New Game Downloaded" if job.get("new") else "Update Downloaded"
+        result = "lists it as a new game" if job.get("new") else "lists it as a new version"
         view.message = await self.notification_service.info(
-            title="Update Downloaded",
+            title=what,
             description=(
                 f"**{discord.utils.escape_markdown(job['title'])}**: `{job['torrent'][:120]}` "
                 f"has finished ({format_bytes(job['size'])}). Pack it as `{job['tag']}` "
-                "so GameVault lists it as a new version? The unpacked download is removed "
+                f"so GameVault {result}? The unpacked download is removed "
                 "afterwards when GAMEVAULT_REPACKAGE_DELETE_SOURCE is on."
             ),
             exempt=True,
@@ -261,11 +340,19 @@ class RepackageMonitor(BaseMonitor):
 
     async def run_job(self, job: dict) -> None:
         """Pack one download. Never deletes anything unless GameVault lists the result."""
-        folder = target_dir()
+        # A new game goes in its own folder under GAMEVAULT_REPACKAGE_NEW_DIR (like the games in
+        # the library); without that setting, and for updates, in GAMEVAULT_REPACKAGE_DIR.
+        nd = new_dir() if job.get("new") else None
+        folder = nd / repackage.folder_name(job["title"]) if nd is not None else target_dir()
         games_dir = os.getenv("PC_GAMES_DIR", "").strip()
 
         if folder is None or not games_dir:
-            await self._failed(job, "GAMEVAULT_REPACKAGE_DIR and PC_GAMES_DIR must both be set")
+            await self._failed(
+                job,
+                "GAMEVAULT_REPACKAGE_DIR and PC_GAMES_DIR must both be set"
+                if not job.get("new")
+                else "GAMEVAULT_REPACKAGE_NEW_DIR (or GAMEVAULT_REPACKAGE_DIR) and PC_GAMES_DIR must both be set",
+            )
             return
 
         service = QBittorrentService()
@@ -311,6 +398,9 @@ class RepackageMonitor(BaseMonitor):
             ext = repackage.pick_format(own or every, os.getenv("GAMEVAULT_REPACKAGE_FORMAT", "auto"))
             existing = next((n for n in own if os.path.splitext(n)[1].lower() in repackage.FORMATS), None)
             name = repackage.new_name(existing, job["title"], job["tag"], ext, repackage.installer_set(source))
+            if nd is not None:
+                folder.mkdir(parents=True, exist_ok=True)
+
             final = folder / name
             partial = folder / (name + repackage.PARTIAL)
 
@@ -338,7 +428,9 @@ class RepackageMonitor(BaseMonitor):
             await self._failed(job, f"a file operation failed ({type(ex).__name__})")
             return
 
-        listed = await self._wait_listed(gamevault, name)
+        # Ask GameVault to read its folder now, instead of waiting for its own schedule.
+        asked = await self._reindex(gamevault)
+        listed = await self._wait_listed(gamevault, name, asked)
 
         state = tracking.load()
         state["repackaged"][job["hash"]] = {
@@ -361,19 +453,30 @@ class RepackageMonitor(BaseMonitor):
             return
 
         removed = await self._remove_source(job)
+        fresh = bool(job.get("new"))
         await self.notification_service.success(
-            title="New Version in GameVault",
+            title="New Game in GameVault" if fresh else "New Version in GameVault",
             description=(
                 f"**{discord.utils.escape_markdown(job['title'])}** `{job['tag']}` is in GameVault as "
-                f"`{name}` ({format_bytes(final.stat().st_size)}). Update it from the GameVault app. "
-                "Older versions stay.\n"
+                f"`{name}` ({format_bytes(final.stat().st_size)}). "
+                + ("Install it from the GameVault app.\n" if fresh else "Update it from the GameVault app. Older versions stay.\n")
                 + ("The unpacked download was removed from qBittorrent." if removed else "The download was kept.")
             ),
         )
 
-    async def _wait_listed(self, gamevault: GameVaultService, name: str) -> bool:
-        """Wait until GameVault lists `name`; one re-index is asked for after the first miss."""
-        asked = False
+    async def _reindex(self, gamevault: GameVaultService) -> bool:
+        """Ask GameVault to re-index; False when that is not possible (it needs an administrator key)."""
+        try:
+            await gamevault.reindex()
+        except GameVaultError as ex:
+            logger.info("[GameVault] Re-index not possible: %s", ex)
+
+            return False
+
+        return True
+
+    async def _wait_listed(self, gamevault: GameVaultService, name: str, asked: bool = False) -> bool:
+        """Wait until GameVault lists `name`; a re-index is asked for after the first miss unless it was already."""
 
         for attempt in range(self.LISTED_TRIES):
             try:
@@ -386,11 +489,7 @@ class RepackageMonitor(BaseMonitor):
 
             if not asked:
                 asked = True
-
-                try:
-                    await gamevault.reindex()
-                except GameVaultError as ex:
-                    logger.info("[GameVault] Re-index not possible: %s", ex)
+                await self._reindex(gamevault)
 
             await asyncio.sleep(self.LISTED_WAIT)
 

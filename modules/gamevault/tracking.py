@@ -31,7 +31,10 @@ DEFAULT_STATES = "PLAYING,INFINITE,ABORTED_TEMPORARY".split(",")
 def _empty() -> dict:
     # "offered": hashes the bot offered to repackage; "repackaged":
     # {hash: {"status", ...}} for every download it packed or failed on.
-    return {"modes": {}, "games": {}, "last_run": 0, "offered": [], "repackaged": {}}
+    # "new_since": when new-game detection was switched on (only downloads
+    # that finish after it are looked at); "skipped": hashes of finished
+    # downloads that are already in GameVault or were passed over.
+    return {"modes": {}, "games": {}, "last_run": 0, "offered": [], "repackaged": {}, "new_since": 0, "skipped": []}
 
 
 def load() -> dict:

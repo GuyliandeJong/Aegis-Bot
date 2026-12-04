@@ -335,6 +335,16 @@ async def main():
     state = tracking.load(); key = next(k for k, g in state["games"].items() if "abc123" in g.get("downloads", {}))
     print("  queued for the monitor:", state["games"][key]["title"], "|", sorted(state["games"][key]["downloads"]), "| offered again:", "abc123" not in state["offered"])
     print("  suggestions:", [c.name for c in await cog.repackage_torrents(Interaction(), "")], "| for a member:", await cog.repackage_torrents(Interaction(admin=False), ""))
+    i = Interaction(); await cog.repackage.callback(cog, i, "Grand  Theft Auto VI", "abc123"); print("  repackage a new game ->", i.log[1][1][:62])
+    state = tracking.load(); new_key = next(k for k, g in state["games"].items() if g.get("title") == "Grand Theft Auto VI"); gta = state["games"][new_key]
+    print("  new game queued as:", gta["title"], "|", new_key, "|", sorted(gta["downloads"]), "| the other game keeps its title:", state["games"][key]["title"])
+    saved_library = GCmd.GameVaultCog._library
+    async def two_games(self): return {"hades ii": {"title": "Hades II", "files": []}, "hades iii": {"title": "Hades III", "files": []}}
+    GCmd.GameVaultCog._library = two_games
+    i = Interaction(); await cog.repackage.callback(cog, i, "hades", "abc123"); print("  a name that fits two games ->", i.log[1][1][:50])
+    GCmd.GameVaultCog._library = saved_library
+    i = Interaction(); await cog.repackage.callback(cog, i, "   ", "abc123"); print("  an empty title ->", i.log[1][1])
+    print("  game suggestions: typed text first for a new game ->", [c.name for c in await cog.repackage_games(Interaction(), "Grand Theft")][:2], "| an existing game gets no extra entry ->", [c.name for c in await cog.repackage_games(Interaction(), "Hades II")])
     del os.environ["GAMEVAULT_REPACKAGE_DIR"]
 
     saved = os.environ.pop("JACKETT_API_KEY")

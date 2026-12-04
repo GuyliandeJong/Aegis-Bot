@@ -1083,7 +1083,12 @@ With `GAMEVAULT_REPACKAGE_AUTO=true` it packs without the button. For a
 download the bot did not recognise as an update (one you added yourself),
 `/gamevault repackage <game> <torrent>` (administrators; the torrent is
 suggested from the finished PC downloads) queues it, and the same
-"Update Downloaded" message with the button follows within a minute.
+"Update Downloaded" message with the button follows within a minute. A
+`game` that is not in GameVault is a new game: type its title (the
+suggestions offer "New game: ...") and the archive is named
+`<title> (<version>)` in the format most of the library uses; a title
+that fits several games is refused. GameVault detects an installer set
+inside the archive by itself, so no type tag is needed.
 Packing:
 
 1. It finds the download through qBittorrent's PC category: the path
@@ -1123,13 +1128,33 @@ space, GameVault unreadable or not listing the archive) leaves the
 download untouched and posts "Repackaging Failed" with a **Try again**
 button, or "Repackaged, Not Listed Yet" when only the listing is missing.
 
+**New games.** With `GAMEVAULT_REPACKAGE_NEW_DIR` set (for example
+`/games/Windows`), a finished PC download that is not an update and whose
+title no game in GameVault matches counts as a new game. Only downloads
+that finish after the setting was first seen are looked at (the ones
+already there are not packed). The title and version come from the release
+name; the bot posts "New Game Downloaded" with a button, or with
+`GAMEVAULT_REPACKAGE_AUTO=true` packs it by itself. The archive goes in its
+own folder under the new-game folder (`Windows/<Title>/<Title>
+(<version>).7z`, in the format most of the library uses), and GameVault is
+asked to re-index right after, which needs the key's user to be an
+administrator. Then the usual removal of the download through qBittorrent
+follows. `/gamevault repackage` with a title that is not in GameVault does
+the same by hand; without `GAMEVAULT_REPACKAGE_NEW_DIR` it packs into
+`GAMEVAULT_REPACKAGE_DIR`. Every repackage, updates included, now asks for
+the re-index right after packing and not only after the first miss. This
+is a second writable mount (see below).
+
 **The one writable mount.** Everything above writes in a single folder:
 make `GAMEVAULT_REPACKAGE_DIR` a mount of a subfolder of the games folder
 (for example `<games>/_updates`, which GameVault indexes), writable on
 top of the read-only `/games` (see `docker-compose.example.yml`). A
 taken-over bot could then add or change files there, but not touch the
 rest of the library. That is also why deleting the download goes through
-qBittorrent and not through a second writable mount.
+qBittorrent and not through a second writable mount. The exception is
+`GAMEVAULT_REPACKAGE_NEW_DIR`: packing new games into your library folder
+needs a second writable mount of it, which lets a taken-over bot change
+the games in that folder. Leave it empty to keep the single mount.
 
 If a `/gamevault` command fails in a way it did not expect, it says
 "Something went wrong (KeyError)" in the reply and the bot's log has the

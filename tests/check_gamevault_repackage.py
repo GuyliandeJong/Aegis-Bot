@@ -300,6 +300,32 @@ async def main():
     print("  GameVault asked to re-index:", FakeGV.reindexed, "| removed:", FakeQbt.deleted, "|", notes.sent[-1][2].splitlines()[0][:90])
     os.environ.pop("GAMEVAULT_REPACKAGE_AUTO"); os.environ.pop("GAMEVAULT_REPACKAGE_NEW_DIR")
 
+    print("\n== the progress message ==")
+    from modules.gamevault import repackage as RP
+    for done, total, secs in ((0, 1000, 0), (250, 1000, 10), (1000, 1000, 10), (5, 0, 10)):
+        print("  ", done, total, "->", RP.progress_text(done, total, secs).replace("\n", " / "))
+    class Msg:
+        def __init__(self, embed): self.embeds = [embed]; self.edits = []; self.deleted = False
+        async def edit(self, embed=None): self.edits.append(embed.description.split("\n")[1])
+        async def delete(self): self.deleted = True
+    class Post:
+        bot = None
+        def __init__(self): self.msg = None
+        async def info(self, title, description="", **k):
+            self.msg = Msg(types.SimpleNamespace(description=description)); self.title = title; return self.msg
+    post = Post(); mon4 = RM.RepackageMonitor(post); mon4.PROGRESS_FIRST = 0; mon4.PROGRESS_EVERY = 0.02
+    part = GAMES_DIR / "grow.partial"; part.write_bytes(b"x" * 400)
+    task = asyncio.create_task(mon4._progress({"title": "Big Game"}, part, 1000)); await asyncio.sleep(0.05)
+    part.write_bytes(b"x" * 900); await asyncio.sleep(0.06)
+    await mon4._stop_progress(task, "Checking the archive")
+    print("  posted:", post.title, "| edited while packing:", len(post.msg.edits) > 1, "| last line:", post.msg.embeds[0].description.splitlines()[-1], "| deleted yet:", post.msg.deleted)
+    await mon4._stop_progress(asyncio.create_task(asyncio.sleep(0)))
+    print("  at the end:", "deleted" if post.msg.deleted else "kept")
+    part.unlink()
+    quick = Post(); mon5 = RM.RepackageMonitor(quick); mon5.PROGRESS_FIRST = 5
+    t = asyncio.create_task(mon5._progress({"title": "Small"}, part, 10)); await asyncio.sleep(0.02); await mon5._stop_progress(t)
+    print("  a quick pack posts nothing:", quick.msg is None)
+
     print("\n== a job that crashes ==")
     async def boom(job): raise RuntimeError("x")
     n = Notes(); mon3 = RM.RepackageMonitor(n); mon3.run_job = boom

@@ -1141,6 +1141,13 @@ space, GameVault unreadable or not listing the archive) leaves the
 download untouched and posts "Repackaging Failed" with a **Try again**
 button, or "Repackaged, Not Listed Yet" when only the listing is missing.
 
+**Progress.** A pack that lasts more than 15 seconds gets a "Packing for
+GameVault" message in the alert channel with a bar, the size written so
+far, the speed and the time left. It is edited every 20 seconds from the
+size of the archive being written (with compression the bar stops at 99 %
+until the archive is finished), says "Checking the archive" while the
+archive is verified, and is deleted when the result is posted.
+
 **New games.** With `GAMEVAULT_REPACKAGE_NEW_DIR` set (for example
 `/games/Windows`), a finished PC download that is not an update and whose
 title no game in GameVault matches counts as a new game. Only downloads

@@ -25,6 +25,8 @@ from pathlib import Path
 
 from modules.torrents import pc_library
 from modules.torrents.release_name import pc_title
+from utils import theme
+from utils.formatting import format_bytes, format_compact_duration
 
 
 # The formats the bot can make, and what 7-Zip's program may be called.
@@ -245,6 +247,28 @@ def _members(source: Path):
 
             if not path.is_symlink():
                 yield path, str(path.relative_to(source.parent))
+
+
+def progress_text(done: int, total: int, seconds: float) -> str:
+    """
+    The progress message of a running pack: a bar, the bytes written, the
+    speed and the time left. `done` is the size of the archive so far;
+    with compression that is below the source size, so 99 % is the most
+    it shows until the pack has finished.
+    """
+    percent = min(99, int(done * 100 / total)) if total > 0 else 0
+    filled = percent // 10
+    bar = theme.USAGE_HEALTHY_BLOCK * filled + theme.USAGE_EMPTY_BLOCK * (10 - filled)
+    text = f"{bar} {percent}%\n{format_bytes(done)} of {format_bytes(total)}"
+
+    if done > 0 and seconds >= 5:
+        speed = done / seconds
+        text += f" at {format_bytes(speed)}/s"
+
+        if total > done:
+            text += f", about {format_compact_duration((total - done) / speed)} left"
+
+    return text
 
 
 def build(source: Path, target: Path, compress: bool = False) -> None:

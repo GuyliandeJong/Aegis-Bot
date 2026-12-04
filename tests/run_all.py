@@ -1678,6 +1678,13 @@ EXPECTED = {
         "AUTO -> [('success', 'New Game in GameVault')] | in its own folder: ['Brand New Game/Brand New Game (v1.0.2) (W_S).zip']",
         "GameVault asked to re-index: 1 | removed: [('n1', True)] | **Brand New Game** `v1.0.2` is in GameVault as `Brand New Game (v1.0.2) (W_S).zip` (6.45 K",
         'the next minute -> messages: 1',
+        "0 1000 -> ⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜ 0% / 0 B of 1000 B",
+        "250 1000 -> 🟩🟩⬜⬜⬜⬜⬜⬜⬜⬜ 25% / 250 B of 1000 B at 25 B/s, about 30s left",
+        "1000 1000 -> 🟩🟩🟩🟩🟩🟩🟩🟩🟩⬜ 99% / 1000 B of 1000 B at 100 B/s",
+        "5 0 -> ⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜ 0% / 5 B of 0 B at 0 B/s",
+        "posted: Packing for GameVault | edited while packing: True | last line: Checking the archive | deleted yet: False",
+        "at the end: deleted",
+        "a quick pack posts nothing: True",
         '-> Repackaging Failed | **Crash**: unexpected error, see the bot log. | running: []',
     ],
     "check_help.py": [

@@ -143,6 +143,11 @@ class RepackageMonitor(BaseMonitor):
 
     # How long to wait for GameVault to list the new archive, and how
     # long between looks; one re-index is asked for after the first miss.
+    # The progress message appears after PROGRESS_FIRST seconds (a small pack
+    # needs none) and is edited every PROGRESS_EVERY seconds.
+    PROGRESS_FIRST = 15
+    PROGRESS_EVERY = 20
+
     LISTED_TRIES = 20
     LISTED_WAIT = 30
 
@@ -420,12 +425,17 @@ class RepackageMonitor(BaseMonitor):
             await asyncio.to_thread(repackage.check_space, folder, size)
             compress = _flag("GAMEVAULT_REPACKAGE_COMPRESS", "false")
 
+            self._progress_message = None
+            progress = asyncio.create_task(self._progress(job, partial, size))
+
             try:
                 await asyncio.to_thread(repackage.build, source, partial, compress)
+                await self._stop_progress(progress, "Checking the archive")
                 await asyncio.to_thread(repackage.verify, partial, files, size)
                 partial.rename(final)
             finally:
                 partial.unlink(missing_ok=True)
+                await self._stop_progress(progress)
         except repackage.RepackageError as ex:
             await self._failed(job, str(ex))
             return
@@ -468,6 +478,75 @@ class RepackageMonitor(BaseMonitor):
                 + ("The unpacked download was removed from qBittorrent." if removed else "The download was kept.")
             ),
         )
+
+    async def _progress(self, job: dict, partial: Path, total: int) -> None:
+        """
+        While an archive is written, post one message and edit it with a
+        bar. It follows the size of the partial file. A failure here never
+        touches the packing: a message that cannot be posted or edited is
+        simply not updated.
+        """
+        started = time.monotonic()
+        message = None
+        embed = None
+
+        try:
+            await asyncio.sleep(self.PROGRESS_FIRST)
+
+            while True:
+                try:
+                    done = partial.stat().st_size
+                except OSError:
+                    done = 0
+
+                text = repackage.progress_text(done, total, time.monotonic() - started)
+                title = discord.utils.escape_markdown(job["title"])
+
+                if message is None:
+                    message = await self.notification_service.info(
+                        title="Packing for GameVault",
+                        description=f"**{title}**\n{text}",
+                        exempt=True,
+                    )
+                    self._progress_message = message
+                    embeds = getattr(message, "embeds", None)
+                    embed = embeds[0] if embeds else None
+                elif embed is not None:
+                    embed.description = f"**{title}**\n{text}"
+                    await message.edit(embed=embed)
+
+                await asyncio.sleep(self.PROGRESS_EVERY)
+        except asyncio.CancelledError:
+            raise
+        except Exception as ex:
+            logger.info("[GameVault] Progress message stopped: %s", type(ex).__name__)
+
+    async def _stop_progress(self, task: asyncio.Task, note: str | None = None) -> None:
+        """Stop the progress task; with `note` the message stays and says what is happening now, without it the message is deleted."""
+        task.cancel()
+
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+        message = getattr(self, "_progress_message", None)
+
+        if message is None:
+            return
+
+        try:
+            if note:
+                embed = message.embeds[0]
+                embed.description = embed.description.split("\n")[0] + f"\n{note}"
+                await message.edit(embed=embed)
+            else:
+                await message.delete()
+        except Exception as ex:
+            logger.info("[GameVault] Progress message not updated: %s", type(ex).__name__)
+
+        if not note:
+            self._progress_message = None
 
     async def _reindex(self, gamevault: GameVaultService) -> bool:
         """Ask GameVault to re-index; False when that is not possible (it needs an administrator key)."""

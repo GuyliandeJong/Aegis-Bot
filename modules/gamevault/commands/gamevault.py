@@ -31,7 +31,7 @@ from discord.ext import commands
 
 import time
 
-from modules.gamevault import repackage_monitor, tracking, update_engine, update_monitor
+from modules.gamevault import repackage, repackage_monitor, tracking, update_engine, update_monitor
 from modules.gamevault.gamevault_service import GameVaultError, GameVaultService
 from modules.gamevault.update_view import UpdatesView, describe
 from modules.torrents import pc_library
@@ -635,6 +635,9 @@ class GameVaultCog(commands.Cog):
             if new_game
             else ""
         )
+
+        if repackage.resemblance(title, found[0].get("name", "")) < repackage.RESEMBLES:
+            kind += "Check the download: its name does not look like this title. "
         await interaction.followup.send(
             f"{kind}**{discord.utils.escape_markdown(title)}**: "
             f"`{found[0].get('name', '')[:120]}` is queued. Within a minute "
@@ -676,10 +679,23 @@ class GameVaultCog(commands.Cog):
             return []
 
         wanted = current.strip().lower()
+        torrents = sorted(torrents, key=lambda t: t.get("completion_on", 0), reverse=True)
+
+        # Light filtering by the game already typed: downloads that look like
+        # it come first and are all that is listed; when none does, everything
+        # is, so a title that differs from the release name still works.
+        game = getattr(getattr(interaction, "namespace", None), "game", None)
+
+        if isinstance(game, str) and game.strip():
+            scored = [(repackage.resemblance(game, str(t.get("name", ""))), t) for t in torrents]
+            similar = sorted((x for x in scored if x[0] >= repackage.RESEMBLES), key=lambda x: -x[0])
+
+            if similar:
+                torrents = [t for _score, t in similar]
 
         return [
             app_commands.Choice(name=str(t.get("name", ""))[:100], value=str(t["hash"]).lower())
-            for t in sorted(torrents, key=lambda t: t.get("completion_on", 0), reverse=True)
+            for t in torrents
             if wanted in str(t.get("name", "")).lower()
         ][:25]
 

@@ -345,6 +345,22 @@ async def main():
     GCmd.GameVaultCog._library = saved_library
     i = Interaction(); await cog.repackage.callback(cog, i, "   ", "abc123"); print("  an empty title ->", i.log[1][1])
     print("  game suggestions: typed text first for a new game ->", [c.name for c in await cog.repackage_games(Interaction(), "Grand Theft")][:2], "| an existing game gets no extra entry ->", [c.name for c in await cog.repackage_games(Interaction(), "Hades II")])
+    class TwoQbt:
+        async def get_torrents(self, category=None):
+            return [{"name": "cairn_1.1.638_(95532)_win_gog", "hash": "ABC123", "category": "PC", "progress": 1.0, "completion_on": 5},
+                    {"name": "Grand Theft Auto VI (v1.0.2.1 Xbox Series Recompile, MULTi13) [FitGirl Repack]", "hash": "GTA666", "category": "PC", "progress": 1.0, "completion_on": 9}]
+        async def close(self): pass
+    GCmd.QBittorrentService = TwoQbt
+    def asking(game):
+        i = Interaction(); i.namespace = types.SimpleNamespace(game=game); return i
+    names = lambda choices: [c.name[:22] for c in choices]
+    print("  torrents, no game typed yet (newest first) ->", names(await cog.repackage_torrents(Interaction(), "")))
+    print("  torrents for 'Grand Theft Auto VI (2026)' ->", names(await cog.repackage_torrents(asking("Grand Theft Auto VI (2026)"), "")))
+    print("  torrents for 'cairn' ->", names(await cog.repackage_torrents(asking("cairn"), "")))
+    print("  a title nothing resembles lists everything ->", names(await cog.repackage_torrents(asking("Something Else Entirely"), "")))
+    i = Interaction(); await cog.repackage.callback(cog, i, "Hades II", "abc123"); print("  a title the download does not resemble ->", i.log[1][1][:80])
+    i = Interaction(); await cog.repackage.callback(cog, i, "Cairn", "abc123"); print("  a title it does resemble ->", i.log[1][1][:60])
+    GCmd.QBittorrentService = FinishedQbt
     del os.environ["GAMEVAULT_REPACKAGE_DIR"]
 
     saved = os.environ.pop("JACKETT_API_KEY")

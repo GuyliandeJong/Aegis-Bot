@@ -1082,7 +1082,9 @@ Downloaded" with a **Repackage for GameVault** button (administrators).
 With `GAMEVAULT_REPACKAGE_AUTO=true` it packs without the button. For a
 download the bot did not recognise as an update (one you added yourself),
 `/gamevault repackage <game> <torrent>` (administrators; the torrent is
-suggested from the finished PC downloads) queues it, and the same
+suggested from the finished PC downloads; once the game is typed, only
+the downloads whose name has at least half of the title's words are
+listed, and all of them when none does) queues it, and the same
 "Update Downloaded" message with the button follows within a minute. A
 `game` that is not in GameVault is a new game: type its title (the
 suggestions offer "New game: ...") and the archive is named

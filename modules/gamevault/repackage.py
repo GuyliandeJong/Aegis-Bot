@@ -23,6 +23,9 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+from modules.torrents import pc_library
+from modules.torrents.release_name import pc_title
+
 
 # The formats the bot can make, and what 7-Zip's program may be called.
 FORMATS = (".7z", ".zip", ".tar")
@@ -156,6 +159,27 @@ def _clean(text: str) -> str:
     text = re.sub(r"[\\/:*?\"<>|\x00-\x1f]", " ", str(text or ""))
 
     return re.sub(r"\s+", " ", text).strip(" .")
+
+
+# A download "resembles" a title when this share of the title's words is in its name.
+RESEMBLES = 0.5
+
+
+def resemblance(title: str, name: str) -> float:
+    """
+    How much a download's name looks like a game's title: the share of the
+    title's words (year and filler words left out, "VI" and "6" the same)
+    found in the name, from 0 to 1. A light check, not a match: it only
+    ranks and warns.
+    """
+    words = [w for w in pc_library.normalise(split_year(title)[0]).split() if w not in pc_library.STOP_WORDS]
+
+    if not words:
+        return 0.0
+
+    found = set(pc_library.normalise(name).split()) | set(pc_library.normalise(pc_title(name)).split())
+
+    return sum(word in found for word in words) / len(words)
 
 
 def folder_name(title: str) -> str:

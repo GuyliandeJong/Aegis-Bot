@@ -397,7 +397,12 @@ class RepackageMonitor(BaseMonitor):
         try:
             ext = repackage.pick_format(own or every, os.getenv("GAMEVAULT_REPACKAGE_FORMAT", "auto"))
             existing = next((n for n in own if os.path.splitext(n)[1].lower() in repackage.FORMATS), None)
-            name = repackage.new_name(existing, job["title"], job["tag"], ext, repackage.installer_set(source))
+            installer = repackage.installer_set(source)
+            name = (
+                repackage.new_game_name(job["title"], job["tag"], ext, installer)
+                if job.get("new")
+                else repackage.new_name(existing, job["title"], job["tag"], ext, installer)
+            )
             if nd is not None:
                 folder.mkdir(parents=True, exist_ok=True)
 

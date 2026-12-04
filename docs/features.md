@@ -1135,8 +1135,13 @@ that finish after the setting was first seen are looked at (the ones
 already there are not packed). The title and version come from the release
 name; the bot posts "New Game Downloaded" with a button, or with
 `GAMEVAULT_REPACKAGE_AUTO=true` packs it by itself. The archive goes in its
-own folder under the new-game folder (`Windows/<Title>/<Title>
-(<version>).7z`, in the format most of the library uses), and GameVault is
+own folder under the new-game folder, named like the games already
+there: `Windows/<Title>/<Title> (<version>) (W_S) (<year>).7z`, in the
+format most of the library uses. The folder is the title without the year;
+`(W_S)` marks an installer set (a `setup*.exe`), `(W_P)` a game that runs
+from its folder; the year comes from the title (the release name's, or
+the one you type: `Grand Theft Auto VI (2026)`) and is left out when there
+is none, and GameVault is
 asked to re-index right after, which needs the key's user to be an
 administrator. Then the usual removal of the download through qBittorrent
 follows. `/gamevault repackage` with a title that is not in GameVault does

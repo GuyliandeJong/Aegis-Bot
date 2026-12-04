@@ -136,12 +136,47 @@ def new_name(existing: str | None, title: str, tag: str, ext: str, installer: bo
     return (stem or "Game") + ext
 
 
-def folder_name(title: str) -> str:
-    """A folder name for a game's title, like the folders already in the library."""
-    name = re.sub(r"[\\/:*?\"<>|\x00-\x1f]", " ", str(title or ""))
-    name = re.sub(r"\s+", " ", name).strip(" .")
+# One string: the settings check reads a quoted NAME_LIKE_THIS as a setting.
+SETUP_TAG, PORTABLE_TAG = "W_S W_P".split()
 
-    return name or "Game"
+
+def split_year(title: str) -> tuple[str, str | None]:
+    """"Cairn (2026)" becomes ("Cairn", "2026"); a title without a year keeps None."""
+    text = str(title or "")
+    match = re.search(r"\s*\(((?:19|20)\d{2})\)\s*$", text)
+
+    if not match:
+        return text, None
+
+    return text[: match.start()], match.group(1)
+
+
+def _clean(text: str) -> str:
+    """Nothing a file system or GameVault would mind; one space between words."""
+    text = re.sub(r"[\\/:*?\"<>|\x00-\x1f]", " ", str(text or ""))
+
+    return re.sub(r"\s+", " ", text).strip(" .")
+
+
+def folder_name(title: str) -> str:
+    """A game's folder, like those in the library: its title without the year."""
+    return _clean(split_year(title)[0]) or "Game"
+
+
+def new_game_name(title: str, tag: str, ext: str, installer: bool) -> str:
+    """
+    The archive of a game GameVault does not have, named like the ones in
+    the library: "<Title> (<version>) (W_S) (<year>).7z". (W_S) is the tag
+    for an installer set, (W_P) for a game that runs from its folder; the
+    year is left out when the title has none.
+    """
+    base, year = split_year(title)
+    stem = f"{_clean(base) or 'Game'} ({tag}) ({SETUP_TAG if installer else PORTABLE_TAG})"
+
+    if year:
+        stem += f" ({year})"
+
+    return stem + ext
 
 
 def source_stats(source: Path) -> tuple[int, int]:

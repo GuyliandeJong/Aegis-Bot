@@ -125,6 +125,7 @@ async def main():
     portable = P(tempfile.mkdtemp()); (portable / "Game.exe").write_bytes(b"x")
     print("  installer sets:", R.installer_set(gog), R.installer_set(nested), "| a portable game, a single file:", R.installer_set(portable), R.installer_set(gog / "setup_game_1.0_(1).exe"))
     print("  an installer set is not tagged portable:", R.new_name("Cairn (v1.0.0) (W_P) (2026).7z", "Cairn", "v1.1.638", ".7z", True), "| a portable game keeps it:", R.new_name("Cairn (v1.0.0) (W_P) (2026).7z", "Cairn", "v1.1.638", ".7z", False))
+    print("  new games are named like the library:", R.new_game_name("Grand Theft Auto VI (2026)", "v1.0.2.1", ".7z", True), "|", R.new_game_name("Balatro", "v1.0", ".7z", False), "| folders:", R.folder_name("Grand Theft Auto VI (2026)"), "|", R.folder_name("Castlevania: Belmont's Curse (2026)"))
     print("  a path in the old name is dropped:", R.new_name("../../etc/Game (v1).zip", "Game", "v2", ".zip"))
     print("  tags:", [R.version_tag(x) for x in ("v1.2.0", "build 20598772", "1.2", "Build_77")], "| from release names:", [RM.tag_for(n, 1_700_000_000) for n in ("Game.v2.1.3-G", "Game Build 5555-G", "Game-Group")])
 
@@ -212,19 +213,19 @@ async def main():
     print("  recorded:", {h: v["status"] for h, v in tracking.load()["repackaged"].items()}, "| the download folder is still there for qBittorrent to delete:", (GAMES_DIR / "Final.Fantasy.XVI.v1.2.0-Group").exists())
 
     print("\n== variations of the job ==")
-    async def job(name, digest, key="stoneshard", title="Stoneshard", tag="v0.10.0", **env):
+    async def job(name, digest, key="stoneshard", title="Stoneshard", tag="v0.10.0", new=False, **env):
         for k, v in env.items():
             os.environ[k] = v
         make_download(name, {"Stoneshard.exe": 1500, "d.bin": 1500})
         n = Notes(); mon2 = RM.RepackageMonitor(n)
         FakeQbt.deleted.clear(); FakeGV.reindexed = 0
-        await mon2.run_job({"hash": digest, "key": key, "title": title, "torrent": name, "tag": tag, "content_path": f"/qbt/PC/{name}", "size": 3000})
+        await mon2.run_job({"hash": digest, "key": key, "title": title, "torrent": name, "tag": tag, "content_path": f"/qbt/PC/{name}", "size": 3000, "new": new})
         for k in env:
             os.environ.pop(k, None)
         return n
     n = await job("Stoneshard.v0.10.0-G", "s1")
     print("  the name follows the file in GameVault:", sorted(p.name for p in TARGET.iterdir() if "Stoneshard" in p.name), "|", n.sent[-1][1])
-    n = await job("Brand.New.Game.v1.0.2-G", "s20", key="brand new game 1", title="Brand New Game: Deluxe", tag="v1.0.2")
+    n = await job("Brand.New.Game.v1.0.2-G", "s20", key="brand new game 1", title="Brand New Game: Deluxe", tag="v1.0.2", new=True)
     print("  a game that is not in GameVault is named from its title:", sorted(p.name for p in TARGET.iterdir() if "Brand" in p.name), "|", n.sent[-1][0])
     n = await job("Stoneshard.v0.11.0-G", "s2", tag="v0.11.0", GAMEVAULT_REPACKAGE_DELETE_SOURCE="false")
     print("  delete switched off:", n.sent[-1][1], "| deleted:", FakeQbt.deleted, "|", n.sent[-1][2].splitlines()[-1])

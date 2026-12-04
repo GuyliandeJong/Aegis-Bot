@@ -24,6 +24,7 @@ update_monitor.py for what "followed" means).
 
 import asyncio
 import functools
+import os
 
 import discord
 from discord import app_commands
@@ -638,11 +639,15 @@ class GameVaultCog(commands.Cog):
 
         if repackage.resemblance(title, found[0].get("name", "")) < repackage.RESEMBLES:
             kind += "Check the download: its name does not look like this title. "
+        if os.getenv("GAMEVAULT_REPACKAGE_AUTO", "false").strip().lower() in ("1", "true", "yes", "on"):
+            then = "Within a minute the packing starts by itself; the result is posted in the alert channel."
+        else:
+            what = "New Game Downloaded" if new_game else "Update Downloaded"
+            then = f"Within a minute \"{what}\" appears in the alert channel with the button that packs it."
+
         await interaction.followup.send(
             f"{kind}**{discord.utils.escape_markdown(title)}**: "
-            f"`{found[0].get('name', '')[:120]}` is queued. Within a minute "
-            f"\"{'New Game Downloaded' if new_game else 'Update Downloaded'}\" appears in the alert channel with the button that packs it, "
-            "or the packing starts by itself with GAMEVAULT_REPACKAGE_AUTO.",
+            f"`{found[0].get('name', '')[:120]}` is queued. {then}",
             ephemeral=True,
         )
 

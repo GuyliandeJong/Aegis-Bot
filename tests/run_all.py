@@ -1597,6 +1597,8 @@ EXPECTED = {
         "suggestions: ['cairn1.1.638(95532)_win_gog'] | for a member: []",
         "repackage a new game -> A new game, not in GameVault yet: it will be named from this t",
         "new game queued as: Grand Theft Auto VI | grand theft auto 6 | ['abc123'] | the other game keeps its title: Hades II",
+        "reply with auto true -> True | no button | both: False",
+        "reply with auto false -> False | button | both: False",
         "a name that fits two games -> `hades` matches 2 games in GameVault. Pick one fro",
         "an empty title -> Give the game's title.",
         "game suggestions: typed text first for a new game -> ['New game: Grand Theft'] | an existing game gets no extra entry -> ['Hades II']",

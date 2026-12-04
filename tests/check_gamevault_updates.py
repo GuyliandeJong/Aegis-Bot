@@ -338,6 +338,12 @@ async def main():
     i = Interaction(); await cog.repackage.callback(cog, i, "Grand  Theft Auto VI", "abc123"); print("  repackage a new game ->", i.log[1][1][:62])
     state = tracking.load(); new_key = next(k for k, g in state["games"].items() if g.get("title") == "Grand Theft Auto VI"); gta = state["games"][new_key]
     print("  new game queued as:", gta["title"], "|", new_key, "|", sorted(gta["downloads"]), "| the other game keeps its title:", state["games"][key]["title"])
+    import os as _os
+    for auto in ("true", "false"):
+        _os.environ["GAMEVAULT_REPACKAGE_AUTO"] = auto
+        i = Interaction(); await cog.repackage.callback(cog, i, "Hades II", "abc123"); t = i.log[1][1]
+        print("  reply with auto", auto, "->", "starts by itself" in t, "| button" if "button" in t else "| no button", "| both:", "starts by itself" in t and "button" in t)
+    _os.environ.pop("GAMEVAULT_REPACKAGE_AUTO")
     saved_library = GCmd.GameVaultCog._library
     async def two_games(self): return {"hades ii": {"title": "Hades II", "files": []}, "hades iii": {"title": "Hades III", "files": []}}
     GCmd.GameVaultCog._library = two_games

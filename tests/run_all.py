@@ -1593,7 +1593,7 @@ EXPECTED = {
         "repackage by a member -> [('send', 'Only administrators can do that.')]",
         "repackage of an unfinished download -> That download is not finished or not in the PC c",
         "repackage -> **Hades II**: `cairn1.1.638(95532)_win_gog` is queued. Within a minute",
-        "queued for the monitor: Hades II | ['abc123'] | offered again: True",
+        "queued for the monitor: Hades II | ['abc123'] | offered again: True | no longer skipped: True",
         "suggestions: ['cairn1.1.638(95532)_win_gog'] | for a member: []",
         "repackage a new game -> A new game, not in GameVault yet: it will be named from this t",
         "new game queued as: Grand Theft Auto VI | grand theft auto 6 | ['abc123'] | the other game keeps its title: Hades II",

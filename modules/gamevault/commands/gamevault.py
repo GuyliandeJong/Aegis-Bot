@@ -624,8 +624,9 @@ class GameVaultCog(commands.Cog):
         )
         state["games"][key]["title"] = title
 
-        # Offer it again even when it was offered or packed before.
+        # Offer it again even when it was offered, packed or passed over before.
         state["offered"] = [h for h in state["offered"] if h != digest]
+        state["skipped"] = [h for h in state["skipped"] if h != digest]
         state["repackaged"].pop(digest, None)
         tracking.save(state)
 
@@ -637,7 +638,8 @@ class GameVaultCog(commands.Cog):
         await interaction.followup.send(
             f"{kind}**{discord.utils.escape_markdown(title)}**: "
             f"`{found[0].get('name', '')[:120]}` is queued. Within a minute "
-            "\"Update Downloaded\" appears in the alert channel with the button that packs it.",
+            f"\"{'New Game Downloaded' if new_game else 'Update Downloaded'}\" appears in the alert channel with the button that packs it, "
+            "or the packing starts by itself with GAMEVAULT_REPACKAGE_AUTO.",
             ephemeral=True,
         )
 

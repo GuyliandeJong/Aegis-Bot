@@ -330,10 +330,10 @@ async def main():
     os.environ["GAMEVAULT_REPACKAGE_DIR"] = "/games/_updates"
     i = Interaction(admin=False); await cog.repackage.callback(cog, i, "Hades II", "abc123"); print("  repackage by a member ->", i.log)
     i = Interaction(); await cog.repackage.callback(cog, i, "Hades II", "def456"); print("  repackage of an unfinished download ->", i.log[1][1][:48])
-    state = tracking.load(); state["offered"].append("abc123"); tracking.save(state)
+    state = tracking.load(); state["offered"].append("abc123"); state["skipped"].append("abc123"); tracking.save(state)
     i = Interaction(); await cog.repackage.callback(cog, i, "Hades II", "ABC123"); print("  repackage ->", i.log[1][1][:70])
     state = tracking.load(); key = next(k for k, g in state["games"].items() if "abc123" in g.get("downloads", {}))
-    print("  queued for the monitor:", state["games"][key]["title"], "|", sorted(state["games"][key]["downloads"]), "| offered again:", "abc123" not in state["offered"])
+    print("  queued for the monitor:", state["games"][key]["title"], "|", sorted(state["games"][key]["downloads"]), "| offered again:", "abc123" not in state["offered"], "| no longer skipped:", "abc123" not in state["skipped"])
     print("  suggestions:", [c.name for c in await cog.repackage_torrents(Interaction(), "")], "| for a member:", await cog.repackage_torrents(Interaction(admin=False), ""))
     i = Interaction(); await cog.repackage.callback(cog, i, "Grand  Theft Auto VI", "abc123"); print("  repackage a new game ->", i.log[1][1][:62])
     state = tracking.load(); new_key = next(k for k, g in state["games"].items() if g.get("title") == "Grand Theft Auto VI"); gta = state["games"][new_key]

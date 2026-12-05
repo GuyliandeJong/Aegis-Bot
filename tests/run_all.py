@@ -1472,6 +1472,8 @@ EXPECTED = {
         'switched on again: that game is not announced late -> 1',
         'server down -> no alert: 1 | state kept: True',
         'back up -> the game added meanwhile is announced: New Games in GameVault | • **While Down** — 1.00 GiB',
+        "a game the bot packed itself is not announced again: 0 alert(s)",
+        "another game is still announced: • **Other Game** — 1.00 GiB / • **Packed Game 2** — 1.00 GiB",
         'GAMEVAULT_INTERVAL=5 -> 60',
         'GAMEVAULT_INTERVAL=soon -> 600',
         'games without a creation time -> no alert: []',

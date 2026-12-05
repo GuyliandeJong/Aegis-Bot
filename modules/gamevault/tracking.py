@@ -33,8 +33,13 @@ def _empty() -> dict:
     # {hash: {"status", ...}} for every download it packed or failed on.
     # "new_since": when new-game detection was switched on (only downloads
     # that finish after it are looked at); "skipped": hashes of finished
-    # downloads that are already in GameVault or were passed over.
-    return {"modes": {}, "games": {}, "last_run": 0, "offered": [], "repackaged": {}, "new_since": 0, "skipped": []}
+    # downloads that are already in GameVault or were passed over;
+    # "packed": [{"title", "time"}] for the games the bot packed (so the
+    # library alert does not announce them a second time).
+    return {
+        "modes": {}, "games": {}, "last_run": 0, "offered": [], "repackaged": {},
+        "new_since": 0, "skipped": [], "packed": [],
+    }
 
 
 def load() -> dict:
@@ -145,3 +150,19 @@ def mark_downloaded(state: dict, key: str, info: dict) -> None:
     """Remember a torrent the bot added for an update, by its hash."""
     game = state["games"].setdefault(key, {})
     game.setdefault("downloads", {})[str(info["hash"]).lower()] = info
+
+
+PACKED_HOURS = 48
+
+
+def mark_packed(state: dict, title: str) -> None:
+    """Remember that the bot packed `title`, so the library alert leaves it out."""
+    state["packed"].append({"title": str(title), "time": int(time.time())})
+    del state["packed"][:-100]
+
+
+def recently_packed(state: dict) -> list[str]:
+    """Titles the bot packed in the last PACKED_HOURS hours."""
+    since = time.time() - PACKED_HOURS * 3600
+
+    return [p["title"] for p in state["packed"] if p.get("time", 0) >= since]

@@ -237,6 +237,13 @@ async def main():
         await mon.check(); print("  server down -> no alert:", len(notes2.sent), "| state kept:", mon.state["newest"] == before)
         os.environ["GAMEVAULT_URL"] = f"http://127.0.0.1:{PORT}/"
         await mon.check(); print("  back up -> the game added meanwhile is announced:", notes2.sent[-1][1], "|", notes2.sent[-1][2].replace("\n", " / "))
+        from modules.gamevault import tracking as TR
+        st = TR.load(); TR.mark_packed(st, "Packed Game (2026)"); TR.save(st)
+        before = len(notes2.sent)
+        GAMES.append(game(300, "Packed Game", -110))
+        await mon.check(); print("  a game the bot packed itself is not announced again:", len(notes2.sent) - before, "alert(s)")
+        GAMES.extend([game(301, "Packed Game 2", -120), game(302, "Other Game", -130)])
+        await mon.check(); print("  another game is still announced:", notes2.sent[-1][2].replace("\n", " / "))
         os.environ["GAMEVAULT_INTERVAL"] = "5"; print("  GAMEVAULT_INTERVAL=5 ->", LM.LibraryMonitor(Notes()).INTERVAL)
         os.environ["GAMEVAULT_INTERVAL"] = "soon"; print("  GAMEVAULT_INTERVAL=soon ->", LM.LibraryMonitor(Notes()).INTERVAL)
         os.environ.pop("GAMEVAULT_INTERVAL")

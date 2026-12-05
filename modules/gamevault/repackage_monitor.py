@@ -443,6 +443,10 @@ class RepackageMonitor(BaseMonitor):
             await self._failed(job, f"a file operation failed ({type(ex).__name__})")
             return
 
+        state = tracking.load()
+        tracking.mark_packed(state, job["title"])
+        tracking.save(state)
+
         # Ask GameVault to read its folder now, instead of waiting for its own schedule.
         asked = await self._reindex(gamevault)
         listed = await self._wait_listed(gamevault, name, asked)

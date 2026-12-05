@@ -333,6 +333,17 @@ async def main():
     mon3.start({"hash": "crash", "key": "k", "title": "Crash", "torrent": "t", "tag": "v1", "content_path": "", "size": 0}); await settle(mon3)
     print("  ->", n.sent[-1][1], "|", n.sent[-1][2].splitlines()[0], "| running:", sorted(mon3._running))
 
+    print("\n== backlog ==")
+    os.environ["GAMEVAULT_REPACKAGE_NEW_DIR"] = str(NEWDIR)
+    make_download("Backlog.Game.v1.0-G", {"game.exe": 2000})
+    FakeQbt.torrents = [torrent("Backlog.Game.v1.0-G", "bl1")]
+    state = tracking.load(); state["offered"] = []; state["repackaged"] = {}; state["skipped"] = []; state["games"] = {}
+    tracking.mark_downloaded(state, "backlog game", {"hash": "bl1", "name": "Backlog.Game.v1.0-G", "manual": True, "new": True, "start": True}); state["games"]["backlog game"]["title"] = "Backlog Game"; tracking.save(state)
+    notes = Notes(); mon = RM.RepackageMonitor(notes); FakeQbt.deleted.clear()
+    await mon.check(); await settle(mon)
+    print("  queued by the command, AUTO off ->", [(n[0], n[1]) for n in notes.sent], "| no button asked for:", not any("view" in n[3] for n in notes.sent), "| folder:", sorted(str(p.relative_to(NEWDIR)) for p in NEWDIR.rglob("*") if p.is_file() and "Backlog" in p.name))
+    os.environ.pop("GAMEVAULT_REPACKAGE_NEW_DIR")
+
     print("\n== older versions ==")
     for new, names in (
         ("Cairn (v1.1.638) (W_S) (2026).zip", ["Cairn (v1.0.0) (W_P) (2026).7z", "Cairn (v1.1.638) (W_S) (2026).zip", "setup_cairn_1.1.638.exe", "Cairn (v2.0.0).7z", "Cairn.7z"]),

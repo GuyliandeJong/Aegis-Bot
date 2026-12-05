@@ -37,6 +37,7 @@ from modules.gamevault.gamevault_service import GameVaultError, GameVaultService
 from modules.gamevault.update_view import UpdatesView, describe
 from modules.torrents import pc_library
 from modules.torrents.qbittorrent_service import QBittorrentService
+from modules.torrents.release_name import pc_title
 from utils import theme
 from utils.embed_models import EmbedField
 from utils.embeds import create_embed
@@ -107,6 +108,48 @@ def game_line(game: dict, with_added: bool = False) -> str:
         line += f" · added <t:{int(game['added'].timestamp())}:R>"
 
     return line
+
+
+class BacklogView(discord.ui.View):
+    """The confirmation under /gamevault backlog."""
+
+    def __init__(self, jobs: list[tuple[dict, str, str]]):
+        super().__init__(timeout=600)
+
+        self.jobs = jobs
+        button = discord.ui.Button(label=f"Pack {len(jobs)} game{'s' if len(jobs) != 1 else ''}", style=discord.ButtonStyle.danger)
+        button.callback = self._press
+        self.add_item(button)
+
+    async def _press(self, interaction: discord.Interaction):
+        if not _is_admin(interaction.user):
+            await interaction.response.send_message("Only administrators can do that.", ephemeral=True)
+            return
+
+        self.stop()
+        state = tracking.load()
+
+        for torrent, title, key in self.jobs:
+            digest = str(torrent["hash"]).lower()
+            tracking.mark_downloaded(
+                state,
+                key,
+                {"hash": digest, "name": torrent.get("name", ""), "manual": True, "new": True, "start": True},
+            )
+            state["games"][key]["title"] = title
+            state["offered"] = [h for h in state["offered"] if h != digest]
+            state["skipped"] = [h for h in state["skipped"] if h != digest]
+            state["repackaged"].pop(digest, None)
+
+        tracking.save(state)
+        await interaction.response.edit_message(
+            content=(
+                f"Queued {len(self.jobs)} download{'s' if len(self.jobs) != 1 else ''}. "
+                "They are packed one after the other, starting within a minute; "
+                "each one posts its own result in the alert channel."
+            ),
+            view=None,
+        )
 
 
 class GameVaultCog(commands.Cog):
@@ -648,6 +691,74 @@ class GameVaultCog(commands.Cog):
         await interaction.followup.send(
             f"{kind}**{discord.utils.escape_markdown(title)}**: "
             f"`{found[0].get('name', '')[:120]}` is queued. {then}",
+            ephemeral=True,
+        )
+
+    @gamevault.command(
+        name="backlog",
+        description="Pack every finished PC download that GameVault does not have yet.",
+    )
+    @guarded
+    async def backlog(self, interaction: discord.Interaction):
+        if not await self._admin_only(interaction):
+            return
+
+        if repackage_monitor.new_dir() is None:
+            await interaction.response.send_message(
+                "Set GAMEVAULT_REPACKAGE_NEW_DIR first (see the docs).", ephemeral=True
+            )
+            return
+
+        await interaction.response.defer(ephemeral=True)
+
+        try:
+            entries = await self._library()
+            torrents = await self._finished()
+        except GameVaultError as ex:
+            await interaction.followup.send(str(ex), ephemeral=True)
+            return
+
+        state = tracking.load()
+        jobs = []
+
+        for torrent in sorted(torrents, key=lambda t: str(t.get("name", "")).lower()):
+            name = str(torrent.get("name", ""))
+            title = pc_title(name)
+            key = pc_library.normalise(title)
+            packed = str(state["repackaged"].get(str(torrent.get("hash", "")).lower(), {}).get("status", ""))
+
+            if not key or packed.startswith("packed") or any(pc_library.matches(e["title"], name) for e in entries.values()):
+                continue
+
+            jobs.append((torrent, title, key))
+
+        if not jobs:
+            await interaction.followup.send(
+                "Nothing to pack: every finished PC download is already in GameVault.", ephemeral=True
+            )
+            return
+
+        lines = [
+            f"- **{discord.utils.escape_markdown(title[:50])}** `{repackage_monitor.tag_for(t.get('name', ''), t.get('completion_on', 0))}`"
+            f" ({format_bytes(int(t.get('size', 0) or 0))})"
+            for t, title, _key in jobs[:15]
+        ]
+
+        if len(jobs) > 15:
+            lines.append(f"...and {len(jobs) - 15} more")
+
+        total = sum(int(t.get("size", 0) or 0) for t, _title, _key in jobs)
+        removal = (
+            "Each unpacked download is removed from qBittorrent after it is packed."
+            if repackage_monitor._flag("GAMEVAULT_REPACKAGE_DELETE_SOURCE", "true")
+            else "The downloads are kept."
+        )
+
+        await interaction.followup.send(
+            f"{len(jobs)} finished downloads are not in GameVault ({format_bytes(total)}):\n"
+            + "\n".join(lines)
+            + f"\nThey are packed one at a time into the new-game folder. {removal}",
+            view=BacklogView(jobs),
             ephemeral=True,
         )
 

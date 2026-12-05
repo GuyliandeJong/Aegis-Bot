@@ -366,6 +366,21 @@ async def main():
     print("  a title nothing resembles lists everything ->", names(await cog.repackage_torrents(asking("Something Else Entirely"), "")))
     i = Interaction(); await cog.repackage.callback(cog, i, "Hades II", "abc123"); print("  a title the download does not resemble ->", i.log[1][1][:80])
     i = Interaction(); await cog.repackage.callback(cog, i, "Cairn", "abc123"); print("  a title it does resemble ->", i.log[1][1][:60])
+    os.environ.pop("GAMEVAULT_REPACKAGE_NEW_DIR", None)
+    i = Interaction(); await cog.backlog.callback(cog, i); print("  backlog without the new-game folder ->", i.log[0][1][:40])
+    os.environ["GAMEVAULT_REPACKAGE_NEW_DIR"] = "/games/Windows"
+    i = Interaction(admin=False); await cog.backlog.callback(cog, i); print("  backlog by a member ->", i.log[0][1])
+    i = Interaction(); await cog.backlog.callback(cog, i)
+    shown = i.log[1]; view = shown[3]
+    print("  backlog ->", shown[1].splitlines()[0], "|", [l[:40] for l in shown[1].splitlines()[1:-1]], "| button:", view.children[0].label)
+    st = tracking.load(); st["skipped"] = ["gta666"]; tracking.save(st)
+    pressed = Interaction(admin=False); pressed.response = types.SimpleNamespace(send_message=pressed._send, edit_message=pressed._send)
+    await view.children[0].callback(pressed); print("  a member presses it ->", pressed.log[0][1], "| queued:", "gta666" in str(tracking.load()["games"]))
+    pressed = Interaction(); pressed.response = types.SimpleNamespace(send_message=pressed._send, edit_message=pressed._send)
+    await view.children[0].callback(pressed); st = tracking.load()
+    gta = next(g for g in st["games"].values() if "gta666" in g.get("downloads", {}))["downloads"]["gta666"]
+    print("  an administrator ->", pressed.log[0][1][:40], "| flags:", (gta["new"], gta["start"]), "| no longer skipped:", "gta666" not in st["skipped"])
+    del os.environ["GAMEVAULT_REPACKAGE_NEW_DIR"]
     GCmd.QBittorrentService = FinishedQbt
     del os.environ["GAMEVAULT_REPACKAGE_DIR"]
 

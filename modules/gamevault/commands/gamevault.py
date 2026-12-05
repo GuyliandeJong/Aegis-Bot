@@ -727,7 +727,7 @@ class GameVaultCog(commands.Cog):
             key = pc_library.normalise(title)
             packed = str(state["repackaged"].get(str(torrent.get("hash", "")).lower(), {}).get("status", ""))
 
-            if not key or packed.startswith("packed") or any(pc_library.matches(e["title"], name) for e in entries.values()):
+            if not key or packed.startswith("packed") or repackage.is_extra(name) or any(pc_library.matches(e["title"], name) for e in entries.values()):
                 continue
 
             jobs.append((torrent, title, key))

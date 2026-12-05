@@ -344,6 +344,19 @@ async def main():
     print("  queued by the command, AUTO off ->", [(n[0], n[1]) for n in notes.sent], "| no button asked for:", not any("view" in n[3] for n in notes.sent), "| folder:", sorted(str(p.relative_to(NEWDIR)) for p in NEWDIR.rglob("*") if p.is_file() and "Backlog" in p.name))
     os.environ.pop("GAMEVAULT_REPACKAGE_NEW_DIR")
 
+    print("\n== releases that are not games ==")
+    for n in ("Hades II", "Cyberpunk 2077 (v2.1 + 3 DLCs)", "Game.Update.v1.0.3-GROUP", "Game Name - Update Only", "Elden Ring Soundtrack", "Game Crack Only", "Update Fighters v1.0", "Patchwork Heroes"):
+        print("  ", n, "->", R.is_extra(n))
+    os.environ["GAMEVAULT_REPACKAGE_NEW_DIR"] = str(NEWDIR)
+    state = tracking.load(); state["offered"] = []; state["repackaged"] = {}; state["skipped"] = []; state["games"] = {}; state["new_since"] = 1; tracking.save(state)
+    extra = torrent("Brand.Extra.Game.Update.v1.0.3-G", "ex1"); extra["completion_on"] = 2_000_000_000
+    make_download("Brand.Extra.Game.Update.v1.0.3-G", {"update.exe": 100})
+    FakeQbt.torrents = [extra]
+    notes = Notes(); mon = RM.RepackageMonitor(notes)
+    await mon.check(); await settle(mon)
+    print("  an update-only release is not packed as a new game:", len(notes.sent), "message(s) | passed over:", "ex1" in tracking.load()["skipped"])
+    os.environ.pop("GAMEVAULT_REPACKAGE_NEW_DIR")
+
     print("\n== older versions ==")
     for new, names in (
         ("Cairn (v1.1.638) (W_S) (2026).zip", ["Cairn (v1.0.0) (W_P) (2026).7z", "Cairn (v1.1.638) (W_S) (2026).zip", "setup_cairn_1.1.638.exe", "Cairn (v2.0.0).7z", "Cairn.7z"]),

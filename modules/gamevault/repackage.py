@@ -23,6 +23,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+from modules.gamevault import versions
 from modules.torrents import pc_library
 from modules.torrents.release_name import pc_title
 from utils import theme
@@ -247,6 +248,43 @@ def _members(source: Path):
 
             if not path.is_symlink():
                 yield path, str(path.relative_to(source.parent))
+
+
+def older_versions(names: list[str], new_name: str) -> list[str]:
+    """
+    The archives among `names` that are a lower version of the game than
+    `new_name`. Only like is compared with like: a version with a version
+    of the same length, a build with a build. A name without a version or
+    build, a date-style version and anything that is not an archive are
+    never listed, so unclear cases stay.
+    """
+    found, builds = versions.versions_in(new_name)
+    real = [v for v in found if v not in versions.PLACEHOLDERS]
+
+    if real:
+        top, kind = max(real), "version"
+    elif builds:
+        top, kind = (max(builds),), "build"
+    else:
+        return []
+
+    older = []
+
+    for name in names:
+        if name == new_name or os.path.splitext(name)[1].lower() not in FORMATS:
+            continue
+
+        have, have_builds = versions.versions_in(name)
+
+        if kind == "version":
+            lower = bool(have) and versions.comparable(max(have), top) and max(have) < top
+        else:
+            lower = not have and bool(have_builds) and max(have_builds) < top[0]
+
+        if lower:
+            older.append(name)
+
+    return older
 
 
 def progress_text(done: int, total: int, seconds: float) -> str:

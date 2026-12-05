@@ -29,6 +29,27 @@ def _flag(name: str, default: str) -> bool:
     return os.getenv(name, default).strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _find_file(roots: list[Path], name: str, depth: int = 3) -> Path | None:
+    """A plain file called `name` up to `depth` folders below one of `roots`, else None."""
+    for root in roots:
+        try:
+            base = root.resolve()
+        except OSError:
+            continue
+
+        for folder, dirs, files in os.walk(base):
+            if len(Path(folder).relative_to(base).parts) >= depth:
+                dirs.clear()
+
+            if name in files:
+                path = Path(folder) / name
+
+                if path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(base):
+                    return path
+
+    return None
+
+
 def target_dir() -> Path | None:
     """GAMEVAULT_REPACKAGE_DIR as the bot sees it; None when off."""
     value = os.getenv("GAMEVAULT_REPACKAGE_DIR", "").strip()
@@ -471,6 +492,7 @@ class RepackageMonitor(BaseMonitor):
             )
             return
 
+        gone, left = await self._remove_older(name, own)
         removed = await self._remove_source(job)
         fresh = bool(job.get("new"))
         await self.notification_service.success(
@@ -480,6 +502,8 @@ class RepackageMonitor(BaseMonitor):
                 f"`{name}` ({format_bytes(final.stat().st_size)}). "
                 + ("Install it from the GameVault app.\n" if fresh else "Update it from the GameVault app. Older versions stay.\n")
                 + ("The unpacked download was removed from qBittorrent." if removed else "The download was kept.")
+                + "".join(f"\nRemoved the older version `{n}`." for n in gone)
+                + "".join(f"\nKept the older version `{n}`: it is not in a folder the bot may write to." for n in left)
             ),
         )
 
@@ -582,6 +606,54 @@ class RepackageMonitor(BaseMonitor):
             await asyncio.sleep(self.LISTED_WAIT)
 
         return False
+
+    async def _remove_older(self, name: str, own: list[str]) -> tuple[list[str], list[str]]:
+        """
+        With GAMEVAULT_REPACKAGE_DELETE_OLD, delete the lower versions of
+        the game once the new archive is listed. Returns (removed, kept
+        because they are not in a folder the bot may write to). Only
+        archives named like the old versions are touched, only as plain
+        files inside the repackage folders, and GameVault is asked to
+        re-index afterwards.
+        """
+        if not _flag("GAMEVAULT_REPACKAGE_DELETE_OLD", "false"):
+            return [], []
+
+        older = repackage.older_versions(own, name)
+
+        if not older:
+            return [], []
+
+        roots = [r for r in (target_dir(), new_dir()) if r is not None]
+        gone, left = [], []
+
+        for old in older:
+            found = await asyncio.to_thread(_find_file, roots, old)
+
+            if found is None:
+                left.append(old)
+                continue
+
+            try:
+                found.unlink()
+            except OSError as ex:
+                logger.warning("[GameVault] Removing the old version failed: %s", type(ex).__name__)
+                left.append(old)
+                continue
+
+            gone.append(old)
+
+            # A game folder left empty goes with its last file.
+            try:
+                if found.parent.resolve() not in {r.resolve() for r in roots}:
+                    found.parent.rmdir()
+            except OSError:
+                pass
+
+        if gone:
+            await self._reindex(GameVaultService())
+
+        return gone, left
 
     async def _remove_source(self, job: dict) -> bool:
         if not _flag("GAMEVAULT_REPACKAGE_DELETE_SOURCE", "true"):

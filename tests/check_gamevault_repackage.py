@@ -2,6 +2,7 @@
 import asyncio
 import logging
 import os
+import re
 import sys
 import tempfile
 import types
@@ -72,7 +73,7 @@ class FakeGV:
     async def library(self):
         if FakeGV.unreadable:
             raise RM.GameVaultError("GameVault did not answer.")
-        extra = [{"id": 900 + n, "title": p.stem, "file_path": f"/files/_updates/{p.name}", "created_at": "2026-11-29T10:00:00.000Z"} for n, p in enumerate(sorted(TARGET.iterdir()))
+        extra = [{"id": 900 + n, "title": re.sub(r"\s*\(v[^)]*\).*$", "", p.stem), "file_path": f"/files/_updates/{p.name}", "created_at": "2026-11-29T10:00:00.000Z"} for n, p in enumerate(sorted(TARGET.iterdir()))
                  if FakeGV.lists_new_files and not p.name.endswith(R.PARTIAL)]
         windows = [{"id": 950 + n, "title": p.stem, "file_path": f"/files/Windows/{p.parent.name}/{p.name}", "created_at": "2026-11-29T10:00:00.000Z"}
                    for n, p in enumerate(sorted(NEWDIR.rglob("*"))) if p.is_file() and FakeGV.lists_new_files and not p.name.endswith(R.PARTIAL)]
@@ -331,6 +332,23 @@ async def main():
     n = Notes(); mon3 = RM.RepackageMonitor(n); mon3.run_job = boom
     mon3.start({"hash": "crash", "key": "k", "title": "Crash", "torrent": "t", "tag": "v1", "content_path": "", "size": 0}); await settle(mon3)
     print("  ->", n.sent[-1][1], "|", n.sent[-1][2].splitlines()[0], "| running:", sorted(mon3._running))
+
+    print("\n== older versions ==")
+    for new, names in (
+        ("Cairn (v1.1.638) (W_S) (2026).zip", ["Cairn (v1.0.0) (W_P) (2026).7z", "Cairn (v1.1.638) (W_S) (2026).zip", "setup_cairn_1.1.638.exe", "Cairn (v2.0.0).7z", "Cairn.7z"]),
+        ("Game (build 5000).7z", ["Game (build 4000).7z", "Game (v1.2).7z", "Game (build 6000).7z"]),
+        ("Game (v1.5).7z", ["Game (v1.4.2).7z", "Game (v1.4).7z", "Game (2026.01.02).7z"]),
+        ("Game (v1.0.0).7z", ["Game (v0.9.0).7z"]),
+    ):
+        print("  ", new, "->", R.older_versions(names, new))
+    state = tracking.load(); state["offered"] = []; state["repackaged"] = {}; tracking.save(state)
+    before = sorted(p.name for p in TARGET.iterdir() if "Stoneshard" in p.name)
+    n = await job("Stoneshard.v0.29.0-G", "s30", tag="v0.29.0")
+    print("  switched off: nothing removed:", [x for x in before if not (TARGET / x).exists()], "|", n.sent[-1][2].count("older version"))
+    n = await job("Stoneshard.v0.30.0-G", "s31", tag="v0.30.0", GAMEVAULT_REPACKAGE_DELETE_OLD="true")
+    left = sorted(p.name for p in TARGET.iterdir() if "Stoneshard" in p.name)
+    print("  switched on: left in the folder:", left, "| re-index asked:", FakeGV.reindexed)
+    print("  ", [l for l in n.sent[-1][2].splitlines() if "older version" in l][:2], "| lines:", n.sent[-1][2].count("older version"))
 
 
 asyncio.run(main())

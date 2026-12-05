@@ -241,7 +241,8 @@ class RepackageMonitor(BaseMonitor):
             return
 
         for job in jobs:
-            if _flag("GAMEVAULT_REPACKAGE_AUTO", "false"):
+            # "start": queued by /gamevault backlog, which was confirmed already.
+            if job.get("start") or _flag("GAMEVAULT_REPACKAGE_AUTO", "false"):
                 state["offered"].append(job["hash"])
                 self.start(job)
                 continue
@@ -309,11 +310,13 @@ class RepackageMonitor(BaseMonitor):
         name = torrent.get("name", "")
         key = None
         is_new = False
+        start = False
 
         for game_key, game in state["games"].items():
             if digest in game.get("downloads", {}):
                 key = game_key
                 is_new = bool(game["downloads"][digest].get("new"))
+                start = bool(game["downloads"][digest].get("start"))
                 break
 
         if key is None:
@@ -340,6 +343,7 @@ class RepackageMonitor(BaseMonitor):
             "content_path": torrent.get("content_path", ""),
             "size": int(torrent.get("size", 0) or 0),
             "new": is_new,
+            "start": start,
         }
 
     async def _offer(self, job: dict, state: dict) -> None:

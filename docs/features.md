@@ -1168,6 +1168,17 @@ the same by hand; without `GAMEVAULT_REPACKAGE_NEW_DIR` it packs into
 the re-index right after packing and not only after the first miss. This
 is a second writable mount (see below).
 
+**Backlog.** `/gamevault backlog` (administrators; needs
+`GAMEVAULT_REPACKAGE_NEW_DIR`) lists the finished PC downloads that no
+game in GameVault matches, with the title and version the bot read from
+each release name, their total size and whether the unpacked downloads
+are removed afterwards. **Pack N games** queues them all, without the
+per-game button even when `GAMEVAULT_REPACKAGE_AUTO` is off; they are
+packed one at a time into `<new-game folder>/<Title>/` named like the
+games already there, each with its own progress message and result. A
+download that was already packed or is in GameVault is left out, so the
+command can be run again after a restart to continue.
+
 **The one writable mount.** Everything above writes in a single folder:
 make `GAMEVAULT_REPACKAGE_DIR` a mount of a subfolder of the games folder
 (for example `<games>/_updates`, which GameVault indexes), writable on

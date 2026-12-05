@@ -1676,6 +1676,13 @@ EXPECTED = {
         "at the end: deleted",
         "a quick pack posts nothing: True",
         '-> Repackaging Failed | **Crash**: unexpected error, see the bot log. | running: []',
+        "Cairn (v1.1.638) (W_S) (2026).zip -> ['Cairn (v1.0.0) (W_P) (2026).7z']",
+        "Game (build 5000).7z -> ['Game (build 4000).7z']",
+        "Game (v1.5).7z -> ['Game (v1.4).7z']",
+        "Game (v1.0.0).7z -> []",
+        "switched off: nothing removed: [] | 0",
+        "switched on: left in the folder: ['Stoneshard (v0.30.0).zip'] | re-index asked: 2",
+        "['Removed the older version `Stoneshard (v0.10.0).zip`.', 'Removed the older version `Stoneshard (v0.11.0).zip`.'] | lines: 6",
     ],
     "check_help.py": [
         "admin           : ['torrent cleanup', 'torrent search', 'torrent speed', 'jellyfin movies', 'cpu', 'server', 'wol', 'container list', 'container stop', 'help', 'newthing', 'ping']",

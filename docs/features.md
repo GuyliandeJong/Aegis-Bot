@@ -1120,7 +1120,16 @@ Packing:
    administrator). Then, with `GAMEVAULT_REPACKAGE_DELETE_SOURCE=true`
    (default), it removes the torrent and its unpacked files through
    qBittorrent, so the bot needs no write access to the download folder.
-   The old version stays in GameVault.
+   The old version stays in GameVault unless
+   `GAMEVAULT_REPACKAGE_DELETE_OLD=true` (default false): then the bot
+   deletes the lower versions of that game, once the new archive is
+   listed. Only archives (7z, zip, tar) whose version is lower than the
+   new one and comparable with it (the same number of parts; builds with
+   builds) are deleted, only as plain files inside
+   `GAMEVAULT_REPACKAGE_DIR` and `GAMEVAULT_REPACKAGE_NEW_DIR` (an older
+   version in a folder the bot cannot write to is named in the message
+   and kept), an emptied game folder goes with them, and GameVault is
+   asked to re-index. Deleted files cannot be restored.
 6. "New Version in GameVault" says it is ready; install it from the
    GameVault app. GameVault's API has no way to push an update to the
    app.

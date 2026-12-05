@@ -250,6 +250,22 @@ def _members(source: Path):
                 yield path, str(path.relative_to(source.parent))
 
 
+EXTRAS = re.compile(
+    r"(?i)(?:^|[^a-z0-9])(?:update[ ._-]?only|dlc[ ._-]?only|patch|hotfix|soundtrack|ost|artbook|demo|"
+    r"crack[ ._-]?only|crackfix|trainer)(?:$|[^a-z0-9])|[ ._-]update[ ._-]v?\d"
+)
+
+
+def is_extra(name: str) -> bool:
+    """
+    Whether a release name is an add-on and not a game: an update-only or
+    patch release, a soundtrack, an artbook, a demo, a crack or a trainer.
+    Such a release is never packed as a new game by itself (packing one by
+    hand with /gamevault repackage still works).
+    """
+    return bool(EXTRAS.search(str(name or "")))
+
+
 def older_versions(names: list[str], new_name: str) -> list[str]:
     """
     The archives among `names` that are a lower version of the game than

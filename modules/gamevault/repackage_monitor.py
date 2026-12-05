@@ -284,8 +284,9 @@ class RepackageMonitor(BaseMonitor):
             title = pc_title(name)
             key = pc_library.normalise(title)
 
-            # Already there (an older version, or a game the bot does not follow): leave it alone.
-            if not key or any(pc_library.matches(entry["title"], name) for entry in entries.values()):
+            # Already there (an older version, or a game the bot does not follow), or
+            # not a game at all (an update-only release, a soundtrack): leave it alone.
+            if not key or repackage.is_extra(name) or any(pc_library.matches(entry["title"], name) for entry in entries.values()):
                 state["skipped"].append(digest)
                 continue
 

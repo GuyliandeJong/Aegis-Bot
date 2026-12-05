@@ -370,6 +370,10 @@ async def main():
     i = Interaction(); await cog.backlog.callback(cog, i); print("  backlog without the new-game folder ->", i.log[0][1][:40])
     os.environ["GAMEVAULT_REPACKAGE_NEW_DIR"] = "/games/Windows"
     i = Interaction(admin=False); await cog.backlog.callback(cog, i); print("  backlog by a member ->", i.log[0][1])
+    class ExtraQbt(TwoQbt):
+        async def get_torrents(self, category=None):
+            return await TwoQbt.get_torrents(self, category) + [{"name": "Some.Game.Update.v1.2-G", "hash": "UPD1", "category": "PC", "progress": 1.0, "completion_on": 11}, {"name": "Some Game Soundtrack", "hash": "OST1", "category": "PC", "progress": 1.0, "completion_on": 12}]
+    GCmd.QBittorrentService = ExtraQbt
     i = Interaction(); await cog.backlog.callback(cog, i)
     shown = i.log[1]; view = shown[3]
     print("  backlog ->", shown[1].splitlines()[0], "|", [l[:40] for l in shown[1].splitlines()[1:-1]], "| button:", view.children[0].label)
@@ -381,6 +385,7 @@ async def main():
     gta = next(g for g in st["games"].values() if "gta666" in g.get("downloads", {}))["downloads"]["gta666"]
     print("  an administrator ->", pressed.log[0][1][:40], "| flags:", (gta["new"], gta["start"]), "| no longer skipped:", "gta666" not in st["skipped"])
     del os.environ["GAMEVAULT_REPACKAGE_NEW_DIR"]
+    GCmd.QBittorrentService = TwoQbt
     GCmd.QBittorrentService = FinishedQbt
     del os.environ["GAMEVAULT_REPACKAGE_DIR"]
 

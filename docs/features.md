@@ -1190,6 +1190,11 @@ games already there, each with its own progress message and result. A
 download that was already packed or is in GameVault is left out, so the
 command can be run again after a restart to continue.
 
+Releases that are add-ons and not games (update-only or patch releases,
+hotfixes, soundtracks, artbooks, demos, crack-only releases, trainers) are
+never taken as new games, neither by the automatic detection nor by the
+backlog. Packing one by hand with `/gamevault repackage` still works.
+
 **The one writable mount.** Everything above writes in a single folder:
 make `GAMEVAULT_REPACKAGE_DIR` a mount of a subfolder of the games folder
 (for example `<games>/_updates`, which GameVault indexes), writable on

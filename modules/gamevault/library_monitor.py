@@ -5,7 +5,9 @@ import os
 
 from config.paths import DATA_DIR
 from core.base_monitor import BaseMonitor
+from modules.gamevault import tracking
 from modules.gamevault.gamevault_service import GameVaultError, GameVaultService
+from modules.torrents import pc_library
 from utils.formatting import format_bytes
 from utils.logger import logger
 from discord.utils import escape_markdown
@@ -105,7 +107,11 @@ class LibraryMonitor(BaseMonitor):
         self.state["newest"] = newest.isoformat()
         self.save_state()
 
-        if self.enabled():
+        # A game the bot packed itself already has its own message.
+        packed = {pc_library.normalise(title) for title in tracking.recently_packed(tracking.load())}
+        fresh = [game for game in fresh if pc_library.normalise(game["title"]) not in packed]
+
+        if fresh and self.enabled():
             await self._announce(fresh)
 
     async def _announce(self, fresh: list[dict]) -> None:

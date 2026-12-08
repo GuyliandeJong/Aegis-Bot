@@ -611,7 +611,18 @@ metadata". When `dht_nodes` stays at 0 for `QBITTORRENT_NO_PEERS_MINUTES`
 (default 10, 0 turns it off) and DHT is enabled in qBittorrent,
 "qBittorrent Has No Peers" is posted once and "qBittorrent Has Peers
 Again" when nodes return. Checks that cannot reach qBittorrent are not
-counted. It does not depend on `VPN_CHECK`.
+counted as "no peers". It does not depend on `VPN_CHECK`.
+
+A qBittorrent that does not answer at all is a different problem: behind
+a VPN container (such as `qbittorrentvpn`) it is not started until the
+tunnel is up, so a down tunnel makes the WebUI unreachable for as long as
+it lasts, with no DHT count to look at. After
+`QBITTORRENT_UNREACHABLE_MINUTES` (default 15, 0 turns it off) of failed
+checks in a row, "qBittorrent Is Not Reachable" is posted once. When it
+answers again, "qBittorrent Has Peers Again" (or "qBittorrent Is
+Reachable Again" while it has no nodes yet) says how long it was gone.
+Nothing is restarted for this: restarting a container whose VPN is down
+does not help. It needs `QBITTORRENT_NO_PEERS_MINUTES` to be above 0.
 
 With `QBITTORRENT_NO_PEERS_RESTART` set to a container name (for
 example `qbittorrentvpn`) the container is also restarted through

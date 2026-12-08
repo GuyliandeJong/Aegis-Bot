@@ -203,6 +203,51 @@ async def main():
         os.environ.update(PORTAINER)
         del os.environ["QBITTORRENT_NO_PEERS_RESTART"]
 
+        print("\n== qBittorrent does not answer ==")
+        os.environ.pop("QBITTORRENT_UNREACHABLE_MINUTES", None)
+        fresh_file(); notes = Notes(); mon = monitor(notes)
+        reset(nodes=300)
+        await run(mon, 1)
+        QBT["down"] = True
+        await run(mon, 1); CLOCK[0] += 600; await run(mon, 1)
+        print("  10 minutes down -> alerts:", notes.titles())
+        CLOCK[0] += 400; await run(mon, 1)
+        print("  16 minutes down ->", [(lvl, t) for lvl, t, _ in notes.sent], "| restarts:", POSTS)
+        print("  text:", notes.sent[0][2].replace("\n", " / ")[:70])
+        await run(mon, 5); print("  five more checks -> alerts in total:", len(notes.sent))
+        mon = monitor(notes); await run(mon, 2); print("  after a restart of the bot -> alerts in total:", len(notes.sent), "| still counted from:", mon.state["down_since"] > 0)
+        QBT["down"] = False
+        await run(mon, 1)
+        print("  answers again ->", [(lvl, t) for lvl, t, _ in notes.sent][1:], "|", notes.sent[-1][2])
+        await run(mon, 3); print("  and then -> alerts in total:", len(notes.sent), "| state:", (mon.state["down_since"], mon.state["down_alerted"]))
+
+        fresh_file(); notes = Notes(); mon = monitor(notes)
+        reset(nodes=300)
+        QBT["down"] = True; await run(mon, 1); CLOCK[0] += 300; await run(mon, 1)
+        QBT["down"] = False; await run(mon, 2)
+        print("  a short outage -> alerts:", notes.titles())
+
+        fresh_file(); notes = Notes(); mon = monitor(notes)
+        reset(nodes=0)
+        QBT["down"] = True; await run(mon, 1); CLOCK[0] += 1000; await run(mon, 1)
+        QBT["down"] = False; await run(mon, 1)
+        print("  back without DHT nodes ->", [(lvl, t) for lvl, t, _ in notes.sent][1:], "|", notes.sent[-1][2][-60:])
+
+        fresh_file(); notes = Notes(); mon = monitor(notes)
+        reset(nodes=300); mon.state["alerted"] = True
+        QBT["down"] = True; await run(mon, 1); CLOCK[0] += 1000; await run(mon, 1)
+        QBT["down"] = False; await run(mon, 1)
+        print("  no-peers alert pending, then down, then peers ->", notes.titles(), "|", notes.sent[-1][2])
+
+        os.environ["QBITTORRENT_UNREACHABLE_MINUTES"] = "0"
+        fresh_file(); notes = Notes(); mon = monitor(notes)
+        reset(nodes=300)
+        QBT["down"] = True; await run(mon, 1); CLOCK[0] += 5000; await run(mon, 3)
+        QBT["down"] = False; await run(mon, 1)
+        print("  QBITTORRENT_UNREACHABLE_MINUTES=0 -> alerts:", notes.titles())
+        os.environ["QBITTORRENT_UNREACHABLE_MINUTES"] = "x"; print("  not a number -> minutes:", NP.NoPeersMonitor.unreachable_minutes())
+        del os.environ["QBITTORRENT_UNREACHABLE_MINUTES"]
+
         print("\n== stays quiet ==")
         fresh_file(); notes = Notes(); mon = monitor(notes)
         reset(nodes=0, dht=False)

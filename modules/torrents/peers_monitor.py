@@ -12,6 +12,7 @@ from core import activity_log
 from core.base_monitor import BaseMonitor
 from modules.containers.portainer_service import PortainerError, PortainerService
 from modules.torrents.qbittorrent_service import QBittorrentService
+from utils.formatting import format_compact_duration
 from utils.logger import logger
 
 
@@ -47,9 +48,20 @@ class NoPeersMonitor(BaseMonitor):
     minute; this monitor waits much longer, so it only acts when that
     did not help or was not set up.
 
+    A qBittorrent that cannot be reached (a VPN container whose tunnel
+    is down does not start it at all) is not counted as "no peers", but
+    after QBITTORRENT_UNREACHABLE_MINUTES of failed checks in a row
+    "qBittorrent Is Not Reachable" is posted once, and when it answers
+    again "qBittorrent Has Peers Again" (or "Is Reachable Again" while
+    it has no nodes yet) says how long it was gone. No restart is made
+    for this: restarting a container whose VPN is down does not help.
+
     .env:
         QBITTORRENT_NO_PEERS_MINUTES  minutes without DHT nodes before
                                       acting (default 10, 0 turns it off)
+        QBITTORRENT_UNREACHABLE_MINUTES  minutes of failed checks before
+                                      the "Not Reachable" alert (default
+                                      15, 0 turns that alert off)
         QBITTORRENT_NO_PEERS_RESTART  container to restart, as named in
                                       Portainer (empty: only alert)
     """
@@ -71,6 +83,8 @@ class NoPeersMonitor(BaseMonitor):
             "gave_up": False,
             "restarts": [],
             "grace_until": 0,
+            "down_since": 0,
+            "down_alerted": False,
         }
 
         self.load_state()
@@ -81,6 +95,13 @@ class NoPeersMonitor(BaseMonitor):
             return max(0, int(os.getenv("QBITTORRENT_NO_PEERS_MINUTES", "10")))
         except ValueError:
             return 10
+
+    @staticmethod
+    def unreachable_minutes() -> int:
+        try:
+            return max(0, int(os.getenv("QBITTORRENT_UNREACHABLE_MINUTES", "15")))
+        except ValueError:
+            return 15
 
     @staticmethod
     def container() -> str:
@@ -147,37 +168,95 @@ class NoPeersMonitor(BaseMonitor):
             if isinstance(nodes, int) and not isinstance(nodes, bool) and nodes == 0:
                 dht = await self.dht_enabled(service)
         except Exception as ex:
-            # Down or restarting: not counted either way.
+            # Down or restarting: not counted as "no peers", but how long it lasts is.
             logger.warning("[NoPeersMonitor] qBittorrent not reachable: %s", ex)
+            await self._unreachable()
             return
         finally:
             await service.close()
 
+        gone = self._reachable()
+
         if not isinstance(nodes, int) or isinstance(nodes, bool):
+            await self._back(gone)
+            self.save_state()
             return
 
         if nodes > 0:
-            await self._peers(nodes)
-        elif dht is True:
-            await self._no_peers()
-        elif dht is False:
-            self.state["zero"] = 0
+            await self._peers(nodes, gone)
         else:
-            return
+            await self._back(gone)
+
+            if dht is True:
+                await self._no_peers()
+            elif dht is False:
+                self.state["zero"] = 0
+            else:
+                return
 
         self.save_state()
 
-    async def _peers(self, nodes: int) -> None:
+    async def _unreachable(self) -> None:
+        """One failed check: after QBITTORRENT_UNREACHABLE_MINUTES in a row, one alert."""
+        now = self._now()
+
+        if not self.state["down_since"]:
+            self.state["down_since"] = now
+
+        minutes = self.unreachable_minutes()
+
+        if minutes and not self.state["down_alerted"] and now - self.state["down_since"] >= minutes * 60:
+            self.state["down_alerted"] = True
+            await self.notification_service.warning(
+                title="qBittorrent Is Not Reachable",
+                description=(
+                    f"qBittorrent has not answered for {format_compact_duration(now - self.state['down_since'])}. "
+                    "Behind a VPN container this usually means the tunnel is down, because the container "
+                    "starts qBittorrent only after the VPN is up. Check the VPN container's log."
+                ),
+            )
+
+        self.save_state()
+
+    def _reachable(self) -> float | None:
+        """qBittorrent answered. Returns how long it was gone when that was alerted, else None."""
+        gone = None
+
+        if self.state["down_alerted"] and self.state["down_since"]:
+            gone = self._now() - self.state["down_since"]
+
+        self.state["down_since"] = 0
+        self.state["down_alerted"] = False
+
+        return gone
+
+    async def _back(self, gone: float | None) -> None:
+        """Reachable again but without DHT nodes (yet)."""
+        if gone is not None:
+            await self.notification_service.recovered(
+                title="qBittorrent Is Reachable Again",
+                description=(
+                    f"qBittorrent answers again after {format_compact_duration(gone)}. "
+                    "It has no DHT nodes yet; peers can take a few minutes to return."
+                ),
+            )
+
+    async def _peers(self, nodes: int, gone: float | None = None) -> None:
         was_down = self.state["alerted"] or self.state["gave_up"]
 
         self.state["zero"] = 0
         self.state["alerted"] = False
         self.state["gave_up"] = False
 
-        if was_down:
+        if was_down or gone is not None:
+            text = f"qBittorrent is connected to {nodes} DHT nodes again."
+
+            if gone is not None:
+                text += f" It did not answer for {format_compact_duration(gone)}."
+
             await self.notification_service.recovered(
-                title="qBittorrent Has Peers Again",
-                description=f"qBittorrent is connected to {nodes} DHT nodes again.",
+                title="qBittorrent Has Peers Again" if was_down else "qBittorrent Is Reachable Again",
+                description=text,
             )
 
     async def _no_peers(self) -> None:

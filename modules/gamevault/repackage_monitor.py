@@ -497,7 +497,7 @@ class RepackageMonitor(BaseMonitor):
             )
             return
 
-        gone, left = await self._remove_older(name, own)
+        gone, left, would = await self._remove_older(name, own)
         removed = await self._remove_source(job)
         fresh = bool(job.get("new"))
         await self.notification_service.success(
@@ -508,6 +508,7 @@ class RepackageMonitor(BaseMonitor):
                 + ("Install it from the GameVault app.\n" if fresh else "Update it from the GameVault app. Older versions stay.\n")
                 + ("The unpacked download was removed from qBittorrent." if removed else "The download was kept.")
                 + "".join(f"\nRemoved the older version `{n}`." for n in gone)
+                + "".join(f"\nWould remove the older version `{n}` (GAMEVAULT_REPACKAGE_DELETE_OLD=dry)." for n in would)
                 + "".join(f"\nKept the older version `{n}`: it is not in a folder the bot may write to." for n in left)
             ),
         )
@@ -612,31 +613,40 @@ class RepackageMonitor(BaseMonitor):
 
         return False
 
-    async def _remove_older(self, name: str, own: list[str]) -> tuple[list[str], list[str]]:
+    async def _remove_older(self, name: str, own: list[str]) -> tuple[list[str], list[str], list[str]]:
         """
-        With GAMEVAULT_REPACKAGE_DELETE_OLD, delete the lower versions of
-        the game once the new archive is listed. Returns (removed, kept
-        because they are not in a folder the bot may write to). Only
-        archives named like the old versions are touched, only as plain
-        files inside the repackage folders, and GameVault is asked to
-        re-index afterwards.
+        With GAMEVAULT_REPACKAGE_DELETE_OLD=true, delete the lower versions
+        of the game once the new archive is listed. Returns (removed, kept
+        because they are not in a folder the bot may write to, would have
+        been removed). Only archives named like the old versions are
+        touched, only as plain files inside the repackage folders, and
+        GameVault is asked to re-index afterwards. With
+        GAMEVAULT_REPACKAGE_DELETE_OLD=dry nothing is deleted; the files
+        that would be are returned in the last list.
         """
-        if not _flag("GAMEVAULT_REPACKAGE_DELETE_OLD", "false"):
-            return [], []
+        mode = os.getenv("GAMEVAULT_REPACKAGE_DELETE_OLD", "false").strip().lower()
+        dry = mode in {"dry", "dry-run", "preview"}
+
+        if not dry and not _flag("GAMEVAULT_REPACKAGE_DELETE_OLD", "false"):
+            return [], [], []
 
         older = repackage.older_versions(own, name)
 
         if not older:
-            return [], []
+            return [], [], []
 
         roots = [r for r in (target_dir(), new_dir()) if r is not None]
-        gone, left = [], []
+        gone, left, would = [], [], []
 
         for old in older:
             found = await asyncio.to_thread(_find_file, roots, old)
 
             if found is None:
                 left.append(old)
+                continue
+
+            if dry:
+                would.append(old)
                 continue
 
             try:
@@ -658,7 +668,7 @@ class RepackageMonitor(BaseMonitor):
         if gone:
             await self._reindex(GameVaultService())
 
-        return gone, left
+        return gone, left, would
 
     async def _remove_source(self, job: dict) -> bool:
         if not _flag("GAMEVAULT_REPACKAGE_DELETE_SOURCE", "true"):

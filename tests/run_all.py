@@ -1708,8 +1708,9 @@ EXPECTED = {
         "Game (v1.5).7z -> ['Game (v1.4).7z']",
         "Game (v1.0.0).7z -> []",
         "switched off: nothing removed: [] | 0",
+        "dry run: files deleted: [] | lines: ['Would remove the older version `Stones', 'Would remove the older version `Stones'] | re-index asked: 1",
         "switched on: left in the folder: ['Stoneshard (v0.30.0).zip'] | re-index asked: 2",
-        "['Removed the older version `Stoneshard (v0.10.0).zip`.', 'Removed the older version `Stoneshard (v0.11.0).zip`.'] | lines: 6",
+        "['Removed the older version `Stoneshard (v0.10.0).zip`.', 'Removed the older version `Stoneshard (v0.11.0).zip`.'] | lines: 7",
     ],
     "check_help.py": [
         "admin           : ['torrent cleanup', 'torrent search', 'torrent speed', 'jellyfin movies', 'cpu', 'server', 'wol', 'container list', 'container stop', 'help', 'newthing', 'ping']",

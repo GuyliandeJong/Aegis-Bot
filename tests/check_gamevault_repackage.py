@@ -369,6 +369,8 @@ async def main():
     before = sorted(p.name for p in TARGET.iterdir() if "Stoneshard" in p.name)
     n = await job("Stoneshard.v0.29.0-G", "s30", tag="v0.29.0")
     print("  switched off: nothing removed:", [x for x in before if not (TARGET / x).exists()], "|", n.sent[-1][2].count("older version"))
+    n = await job("Stoneshard.v0.29.5-G", "s30b", tag="v0.29.5", GAMEVAULT_REPACKAGE_DELETE_OLD="dry")
+    print("  dry run: files deleted:", [x for x in before if not (TARGET / x).exists()], "| lines:", [l[:38] for l in n.sent[-1][2].splitlines() if "Would remove" in l][:2], "| re-index asked:", FakeGV.reindexed)
     n = await job("Stoneshard.v0.30.0-G", "s31", tag="v0.30.0", GAMEVAULT_REPACKAGE_DELETE_OLD="true")
     left = sorted(p.name for p in TARGET.iterdir() if "Stoneshard" in p.name)
     print("  switched on: left in the folder:", left, "| re-index asked:", FakeGV.reindexed)

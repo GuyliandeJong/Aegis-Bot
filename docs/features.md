@@ -1132,7 +1132,8 @@ Packing:
    (default), it removes the torrent and its unpacked files through
    qBittorrent, so the bot needs no write access to the download folder.
    The old version stays in GameVault unless
-   `GAMEVAULT_REPACKAGE_DELETE_OLD=true` (default false): then the bot
+   `GAMEVAULT_REPACKAGE_DELETE_OLD=true` (default false; `dry` deletes nothing and only
+   names in the alert the files it would delete): then the bot
    deletes the lower versions of that game, once the new archive is
    listed. Only archives (7z, zip, tar) whose version is lower than the
    new one and comparable with it (the same number of parts; builds with

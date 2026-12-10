@@ -317,6 +317,40 @@ def scan_pc_folder(games_dir: str, titles: list[str], torrents: list[dict]) -> l
     return found
 
 
+def metadata_problems(title: str, raw: dict) -> tuple[bool, list[str]]:
+    """
+    (ready, problems) for a game as GameVault returns it, checked against the
+    title the bot gave it. Fields the answer does not have count as unknown and
+    never as a problem. "Ready" is whether GameVault has finished matching
+    metadata: a provider matched, or the answer cannot tell.
+    """
+    if "metadata" not in raw:
+        return True, []
+
+    metadata = raw.get("metadata")
+    providers = raw.get("provider_metadata")
+
+    if not isinstance(metadata, dict):
+        return False, ["GameVault has no metadata for it"]
+
+    problems = []
+
+    if isinstance(providers, list) and not providers:
+        problems.append("no metadata provider found a match")
+
+    if "cover" in metadata and not metadata.get("cover"):
+        problems.append("no cover image")
+
+    found = str(metadata.get("title") or "").strip()
+
+    if found and resemblance(title, found) < RESEMBLES:
+        problems.append(f"matched as \"{found}\"")
+
+    ready = not (isinstance(providers, list) and not providers)
+
+    return ready, problems
+
+
 def older_versions(names: list[str], new_name: str) -> list[str]:
     """
     The archives among `names` that are a lower version of the game than

@@ -211,6 +211,11 @@ class RepackageMonitor(BaseMonitor):
     PROGRESS_FIRST = 15
     PROGRESS_EVERY = 20
 
+    # GameVault matches metadata a while after it lists a game: the first look is after
+    # META_WAIT seconds, and a game that still has none after META_GIVE_UP is reported.
+    META_WAIT = 300
+    META_GIVE_UP = 1800
+
     LISTED_TRIES = 20
     LISTED_WAIT = 30
 
@@ -259,6 +264,8 @@ class RepackageMonitor(BaseMonitor):
         if not self.enabled() or not GameVaultService().configured:
             return
 
+        await self._check_metadata()
+
         service = QBittorrentService()
 
         try:
@@ -306,6 +313,59 @@ class RepackageMonitor(BaseMonitor):
 
             await self._offer(job, state)
 
+        tracking.save(state)
+
+    async def _check_metadata(self) -> None:
+        """
+        Look at the GameVault metadata of the new games the bot packed, once it has had
+        time to match them, and say so once when something is wrong. A field GameVault
+        does not report is not a problem; a game that disappeared is dropped after an hour.
+        """
+        state = tracking.load()
+
+        if not state["meta"]:
+            return
+
+        try:
+            library = await GameVaultService().library()
+        except GameVaultError:
+            return
+
+        by_file = {os.path.basename(update_engine.game_path(g)): g for g in library}
+        looked = list(state["meta"])
+        keep = []
+        wanted = time.time()
+
+        for item in looked:
+            age = wanted - item["since"]
+            game = by_file.get(item["archive"])
+
+            if age < self.META_WAIT or game is None:
+                if age < 3600:
+                    keep.append(item)
+
+                continue
+
+            ready, problems = repackage.metadata_problems(item["title"], game)
+
+            if not ready and age < self.META_GIVE_UP:
+                keep.append(item)
+                continue
+
+            if problems:
+                await self.notification_service.warning(
+                    title="Check the GameVault Metadata",
+                    description=(
+                        f"**{discord.utils.escape_markdown(item['title'])}** (`{item['archive']}`): "
+                        + "; ".join(problems)
+                        + ".\nOpen the game in GameVault and correct its metadata, or rename the archive "
+                        "so the title is easier to match."
+                    ),
+                )
+
+        # Games packed while this ran stay in the list; the ones looked at and done leave it.
+        state = tracking.load()
+        state["meta"] = [m for m in state["meta"] if m not in looked or m in keep]
         tracking.save(state)
 
     async def _new_games(self, torrents: list[dict], state: dict) -> list[dict]:
@@ -544,6 +604,10 @@ class RepackageMonitor(BaseMonitor):
             "title": job["title"],
             "time": int(time.time()),
         }
+        if listed and job.get("new"):
+            state["meta"].append({"archive": name, "title": job["title"], "since": int(time.time())})
+            del state["meta"][:-50]
+
         tracking.save(state)
 
         if not listed:

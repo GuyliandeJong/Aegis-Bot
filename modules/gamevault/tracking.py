@@ -36,10 +36,11 @@ def _empty() -> dict:
     # downloads that are already in GameVault or were passed over;
     # "packed": [{"title", "time"}] for the games the bot packed (so the
     # library alert does not announce them a second time); "pack_now": when
-    # the packing window was last overridden (0: never).
+    # the packing window was last overridden (0: never); "meta": [{"archive",
+    # "title", "since"}] new games whose GameVault metadata is still to be checked.
     return {
         "modes": {}, "games": {}, "last_run": 0, "offered": [], "repackaged": {},
-        "new_since": 0, "skipped": [], "packed": [], "pack_now": 0,
+        "new_since": 0, "skipped": [], "packed": [], "pack_now": 0, "meta": [],
     }
 
 

@@ -356,6 +356,47 @@ async def main():
     print("  entries:", [(e["name"], e["title"], e["extra"], e["hash"], e["done"]) for e in found])
     print("  missing folder ->", R.scan_pc_folder(str(pc / "nope"), [], []))
 
+    print("\n== metadata of new games ==")
+    good = {"metadata": {"title": "Brand New Game", "cover": {"id": 1}}, "provider_metadata": [{"provider_slug": "igdb"}]}
+    cases = {
+        "answer without metadata fields": {},
+        "metadata is null": {"metadata": None},
+        "all fine": good,
+        "no provider yet": {**good, "provider_metadata": []},
+        "no cover and another title": {"metadata": {"title": "Something Else", "cover": None}, "provider_metadata": [{}]},
+        "cover not reported": {"metadata": {"title": "Brand New Game"}},
+    }
+    for label, raw in cases.items():
+        print("  ", label, "->", R.metadata_problems("Brand New Game", raw))
+    class MetaGV(FakeGV):
+        games = []
+        async def library(self): return list(MetaGV.games)
+    RM.GameVaultService = MetaGV
+    def listed(raw): return {"id": 1, "title": "x", "file_path": "/files/Windows/Brand New Game/Brand New Game (v1.0.2) (W_S).7z", **raw}
+    async def looked(raw, since_ago=600, give_up=1800, library=True):
+        MetaGV.games = [listed(raw)] if library else []
+        st = tracking.load(); st["meta"] = [{"archive": "Brand New Game (v1.0.2) (W_S).7z", "title": "Brand New Game", "since": int(__import__("time").time()) - since_ago}]; tracking.save(st)
+        n = Notes(); mm = RM.RepackageMonitor(n); mm.META_GIVE_UP = give_up
+        await mm._check_metadata()
+        return n, mm
+    n, _ = await looked(good); print("  fine ->", len(n.sent), "alert(s) | still watched:", len(tracking.load()["meta"]))
+    n, _ = await looked({"metadata": {"title": "Something Else", "cover": None}, "provider_metadata": [{}]})
+    print("  wrong match ->", [(a[0], a[1]) for a in n.sent], "|", n.sent[0][2].replace("\n", " / ")[:150], "| still watched:", len(tracking.load()["meta"]))
+    n, _ = await looked({**good, "provider_metadata": []}, since_ago=600)
+    print("  no provider yet, ten minutes -> alerts:", len(n.sent), "| still watched:", len(tracking.load()["meta"]))
+    n, _ = await looked({**good, "provider_metadata": []}, since_ago=2000)
+    print("  no provider after 33 minutes ->", n.sent[0][2].replace("\n", " / ")[:110], "| still watched:", len(tracking.load()["meta"]))
+    n, _ = await looked(good, since_ago=100); print("  too early -> alerts:", len(n.sent), "| still watched:", len(tracking.load()["meta"]))
+    n, _ = await looked(good, since_ago=600, library=False); print("  not listed (yet) -> alerts:", len(n.sent), "| still watched:", len(tracking.load()["meta"]))
+    n, _ = await looked(good, since_ago=4000, library=False); print("  gone for over an hour -> still watched:", len(tracking.load()["meta"]))
+    RM.GameVaultService = FakeGV
+    os.environ["GAMEVAULT_REPACKAGE_NEW_DIR"] = str(NEWDIR)
+    n = await job("Meta.Game.v1.0-G", "m1", key="meta game", title="Meta Game", tag="v1.0", new=True)
+    mark = [m["title"] for m in tracking.load()["meta"]]
+    n = await job("Final.Fantasy.XVI.v1.9.0-G", "m2", key="final fantasy xvi", title="Final Fantasy XVI", tag="v1.9.0")
+    print("  a packed new game is watched, an update is not ->", mark, [m["title"] for m in tracking.load()["meta"]])
+    os.environ.pop("GAMEVAULT_REPACKAGE_NEW_DIR")
+
     print("\n== the packing window ==")
     from datetime import datetime as DT
     os.environ["GAMEVAULT_REPACKAGE_NEW_DIR"] = str(NEWDIR)

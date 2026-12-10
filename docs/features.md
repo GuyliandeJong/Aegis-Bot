@@ -1180,6 +1180,17 @@ the same by hand; without `GAMEVAULT_REPACKAGE_NEW_DIR` it packs into
 the re-index right after packing and not only after the first miss. This
 is a second writable mount (see below).
 
+**Metadata check.** GameVault matches a new game with its metadata
+providers a while after it lists it, from the file name. For every new game
+the bot packed (not for updates, which keep the metadata of the game) it
+looks at what GameVault holds five minutes after the game was listed, and
+posts "Check the GameVault Metadata" once when something is wrong: no
+provider found a match (reported after 30 minutes, so a slow match is not
+flagged), no cover image, or a title that does not resemble the one the
+bot gave it ("matched as ..."). A field GameVault does not report is never
+a problem. The alert only says what to correct; nothing is changed in
+GameVault.
+
 **Packing window.** `GAMEVAULT_REPACKAGE_WINDOW` (for example
 `02:00-04:00`, in the container's time zone, so set `TZ`; empty means any
 time) limits when packing starts by itself, whether from

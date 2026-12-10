@@ -266,6 +266,57 @@ def is_extra(name: str) -> bool:
     return bool(EXTRAS.search(str(name or "")))
 
 
+# Folders of the PC games folder that are not downloads.
+LIBRARY_FOLDERS = {"windows", "linux", "_updates", "lost+found", "@eadir", "#recycle"}
+
+
+def scan_pc_folder(games_dir: str, titles: list[str], torrents: list[dict]) -> list[dict]:
+    """
+    What is in the top level of the PC games folder that no game in GameVault
+    matches. Hidden entries and the library folders are left out. Each entry:
+    {"name", "title", "extra" (an add-on, not a game), "hash" (its torrent, or
+    ""), "done" (that torrent has finished; True without one), "path"}.
+
+    Only the top level is listed, never the contents: a game folder holds
+    thousands of files and the sizes are asked for only where they are shown.
+    """
+    by_name = {}
+
+    for torrent in torrents:
+        for key in (os.path.basename(str(torrent.get("content_path", "")).rstrip("/")), str(torrent.get("name", ""))):
+            if key:
+                by_name.setdefault(key, torrent)
+
+    found = []
+
+    try:
+        entries = sorted(os.scandir(games_dir), key=lambda e: e.name.lower())
+    except OSError:
+        return []
+
+    for entry in entries:
+        name = entry.name
+
+        if name.startswith(".") or name.lower() in LIBRARY_FOLDERS or entry.is_symlink():
+            continue
+
+        if any(pc_library.matches(title, name) for title in titles):
+            continue
+
+        torrent = by_name.get(name)
+
+        found.append({
+            "name": name,
+            "title": pc_title(name),
+            "extra": is_extra(name),
+            "hash": str((torrent or {}).get("hash", "")).lower(),
+            "done": torrent is None or float(torrent.get("progress", 0) or 0) >= 1.0,
+            "path": entry.path,
+        })
+
+    return found
+
+
 def older_versions(names: list[str], new_name: str) -> list[str]:
     """
     The archives among `names` that are a lower version of the game than

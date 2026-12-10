@@ -1194,6 +1194,18 @@ override is by hand: the **Repackage** button on an "Update Downloaded" or
 pack right away. Alerts held by `QUIET_HOURS` stay held, so with quiet
 hours that cover the window the results arrive in the morning summary.
 
+**What is left.** `/gamevault packing` (administrators; needs
+`PC_GAMES_DIR`) reads the top level of the PC games folder and lists every
+entry that no GameVault game matches, in groups: finished in qBittorrent
+(`/gamevault backlog` packs these), only on disk without a torrent (the bot
+cannot pack these: it has no write access to the games folder and nothing
+to remove them through), still downloading, and add-ons that are left
+alone. It also shows the packing window, whether it is open or overridden,
+and, while it is closed, a button that ignores the window for six hours so
+queued jobs start within a minute. A list longer than Discord allows is
+attached as a text file. Only the top level is read: sizes are asked for
+the listed entries only.
+
 **Backlog.** `/gamevault backlog` (administrators; needs
 `GAMEVAULT_REPACKAGE_NEW_DIR`) lists the finished PC downloads that no
 game in GameVault matches, with the title and version the bot read from

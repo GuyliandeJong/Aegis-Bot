@@ -344,6 +344,18 @@ async def main():
     print("  queued by the command, AUTO off ->", [(n[0], n[1]) for n in notes.sent], "| no button asked for:", not any("view" in n[3] for n in notes.sent), "| folder:", sorted(str(p.relative_to(NEWDIR)) for p in NEWDIR.rglob("*") if p.is_file() and "Backlog" in p.name))
     os.environ.pop("GAMEVAULT_REPACKAGE_NEW_DIR")
 
+    print("\n== what is left in the PC folder ==")
+    pc = WORK / "pcfolder"; pc.mkdir(exist_ok=True)
+    for n in ("Windows", "Linux", "_updates", ".backup", "Final.Fantasy.XVI.v1.2.0-Group", "Orphan.Game.v2.0-G", "Torrent.Game.v1.0-G", "Loading.Game.v1.0-G", "Hades.Soundtrack-G"):
+        (pc / n).mkdir(exist_ok=True)
+    (pc / "Loose.Game.v1.0.zip").write_bytes(b"x" * 10)
+    found = R.scan_pc_folder(str(pc), ["Final Fantasy XVI", "Stoneshard"], [
+        {"name": "Torrent.Game.v1.0-G", "hash": "AA11", "progress": 1.0, "content_path": "/qbt/PC/Torrent.Game.v1.0-G"},
+        {"name": "Loading.Game.v1.0-G", "hash": "BB22", "progress": 0.4, "content_path": "/qbt/PC/Loading.Game.v1.0-G"},
+    ])
+    print("  entries:", [(e["name"], e["title"], e["extra"], e["hash"], e["done"]) for e in found])
+    print("  missing folder ->", R.scan_pc_folder(str(pc / "nope"), [], []))
+
     print("\n== the packing window ==")
     from datetime import datetime as DT
     os.environ["GAMEVAULT_REPACKAGE_NEW_DIR"] = str(NEWDIR)

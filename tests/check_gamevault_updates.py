@@ -115,6 +115,7 @@ class Interaction:
         self.user = types.SimpleNamespace(id=1, display_name="t", display_avatar=types.SimpleNamespace(url="https://cdn.example.test/a.png"), guild_permissions=types.SimpleNamespace(administrator=admin))
         self.data = {"values": values or []}
         self.log = []
+        self.files = []
         self.response = types.SimpleNamespace(defer=self._defer, send_message=self._send, is_done=lambda: any(entry[0] in ("defer", "send") for entry in self.log))
         self.followup = types.SimpleNamespace(send=self._follow)
     async def _defer(self, **k): self.log.append(("defer",))
@@ -123,6 +124,7 @@ class Interaction:
         # Like discord.py: a view must be a View, never None (leave it out).
         if "view" in k and not isinstance(k["view"], discord.ui.View):
             raise TypeError(f"expected view parameter to be of type View or LayoutView, not {k['view'].__class__.__name__}")
+        self.files.append(k.get("file"))
         self.log.append(("follow", content, k.get("embed"), k.get("view")))
     async def original_response(self): return types.SimpleNamespace(id=7)
 
@@ -401,6 +403,26 @@ async def main():
     RMon.now = lambda: DT(2026, 12, 10, 3, 0)
     i = Interaction(); await cog.backlog.callback(cog, i)
     print("  backlog, window open -> buttons:", [b.label for b in i.log[1][3].children])
+    import tempfile
+    pcdir = Path(tempfile.mkdtemp())
+    for n in ("Windows", "_updates", "Hades.II.v1.0-G", "Orphan.Game.v2.0-G", "Hades.Soundtrack-G", "Grand Theft Auto VI (v1.0.2.1 Xbox Series Recompile, MULTi13) [FitGirl Repack]"):
+        (pcdir / n).mkdir()
+    (pcdir / "Orphan.Game.v2.0-G" / "a.bin").write_bytes(b"x" * 2048)
+    os.environ["GAMEVAULT_REPACKAGE_WINDOW"] = "02:00-04:00"; RMon.now = lambda: DT(2026, 12, 10, 14, 0)
+    os.environ.pop("PC_GAMES_DIR", None)
+    i = Interaction(); await cog.packing.callback(cog, i); print("  packing without PC_GAMES_DIR ->", i.log[0][1])
+    os.environ["PC_GAMES_DIR"] = str(pcdir)
+    i = Interaction(admin=False); await cog.packing.callback(cog, i); print("  packing by a member ->", i.log[0][1])
+    i = Interaction(); await cog.packing.callback(cog, i); shown = i.log[1]
+    print("  packing ->", shown[1].replace("\n", " / ")[:420]); print("  button while closed:", [b.label for b in shown[3].children], "| file:", i.files[-1])
+    pressed = Interaction(); pressed.response = types.SimpleNamespace(send_message=pressed._send, edit_message=pressed._send)
+    await shown[3].children[0].callback(pressed); print("  button ->", pressed.log[0][1][:70], "| window open now:", RMon.window_open())
+    i = Interaction(); await cog.packing.callback(cog, i); print("  packing while overridden ->", i.log[1][1].splitlines()[0], "| button:", i.log[1][3])
+    st = tracking.load(); st["pack_now"] = 0; tracking.save(st)
+    for n in range(60): (pcdir / f"Many.Games.{n:02d}.v1.0-G").mkdir()
+    i = Interaction(); await cog.packing.callback(cog, i); shown = i.log[1]
+    print("  a long list ->", shown[1].replace("\n", " / ")[:80], "| attached:", i.files[-1].filename, "| lines in it:", i.files[-1].fp.read().decode().count("\n") > 60)
+    os.environ.pop("PC_GAMES_DIR", None)
     for key in ("GAMEVAULT_REPACKAGE_WINDOW", "GAMEVAULT_REPACKAGE_AUTO"): os.environ.pop(key, None)
     RMon.now = lambda: DT.now()
     del os.environ["GAMEVAULT_REPACKAGE_NEW_DIR"]

@@ -24,6 +24,7 @@ update_monitor.py for what "followed" means).
 
 import asyncio
 import functools
+import io
 import os
 
 import discord
@@ -31,6 +32,7 @@ from discord import app_commands
 from discord.ext import commands
 
 import time
+from pathlib import Path
 
 from modules.gamevault import repackage, repackage_monitor, tracking, update_engine, update_monitor
 from modules.gamevault.gamevault_service import GameVaultError, GameVaultService
@@ -120,6 +122,69 @@ def starts_text(now: bool = False) -> str:
     opens = time_window.next_start(span, repackage_monitor.now())
 
     return f"at {opens:%H:%M} (the packing window is {time_window.label(span)})"
+
+
+def packing_report(found: list[dict], sizes: dict[str, int], window_line: str) -> str:
+    """What still needs packaging, by group, as plain text."""
+
+    def line(entry: dict) -> str:
+        size = sizes.get(entry["path"])
+        return f"- {entry['title']}" + (f" ({format_bytes(size)})" if size else "") + f"  [{entry['name']}]"
+
+    groups = [
+        (
+            "In qBittorrent, finished (run /gamevault backlog to pack them)",
+            [e for e in found if not e["extra"] and e["hash"] and e["done"]],
+        ),
+        (
+            "Only on disk, no torrent (the bot cannot pack these: the games folder is read-only for it)",
+            [e for e in found if not e["extra"] and not e["hash"]],
+        ),
+        ("Still downloading", [e for e in found if not e["extra"] and e["hash"] and not e["done"]]),
+        ("Add-ons, not games (soundtrack, update-only, demo): left alone", [e for e in found if e["extra"]]),
+    ]
+    out = [window_line, ""]
+
+    for title, entries in groups:
+        if entries:
+            out.append(f"{title}: {len(entries)}")
+            out += [line(e) for e in entries]
+            out.append("")
+
+    if len(out) == 2:
+        out.append("Nothing in the PC folder needs packaging: every entry is in GameVault.")
+
+    return "\n".join(out).rstrip()
+
+
+class PackingView(discord.ui.View):
+    """The button under /gamevault packing while the packing window is closed."""
+
+    def __init__(self):
+        super().__init__(timeout=600)
+
+        button = discord.ui.Button(
+            label=f"Start waiting jobs now ({repackage_monitor.OVERRIDE_HOURS} h)", style=discord.ButtonStyle.secondary
+        )
+        button.callback = self._press
+        self.add_item(button)
+
+    async def _press(self, interaction: discord.Interaction):
+        if not _is_admin(interaction.user):
+            await interaction.response.send_message("Only administrators can do that.", ephemeral=True)
+            return
+
+        self.stop()
+        state = tracking.load()
+        state["pack_now"] = int(time.time())
+        tracking.save(state)
+        await interaction.response.edit_message(
+            content=(
+                f"The packing window is ignored for the next {repackage_monitor.OVERRIDE_HOURS} hours: "
+                "queued jobs start within a minute."
+            ),
+            view=None,
+        )
 
 
 class BacklogView(discord.ui.View):
@@ -785,6 +850,79 @@ class GameVaultCog(commands.Cog):
             view=BacklogView(jobs),
             ephemeral=True,
         )
+
+    @gamevault.command(
+        name="packing",
+        description="Show what in the PC folder still needs packaging, and the packing window.",
+    )
+    @guarded
+    async def packing(self, interaction: discord.Interaction):
+        if not await self._admin_only(interaction):
+            return
+
+        games_dir = os.getenv("PC_GAMES_DIR", "").strip()
+
+        if not games_dir:
+            await interaction.response.send_message("PC_GAMES_DIR is not set (see the docs).", ephemeral=True)
+            return
+
+        await interaction.response.defer(ephemeral=True)
+
+        try:
+            entries = await self._library()
+            service = QBittorrentService()
+
+            try:
+                torrents = [
+                    t for t in await service.get_torrents(category=repackage_monitor.CATEGORY)
+                ]
+            finally:
+                await service.close()
+        except GameVaultError as ex:
+            await interaction.followup.send(str(ex), ephemeral=True)
+            return
+
+        found = await asyncio.to_thread(
+            repackage.scan_pc_folder, games_dir, [e["title"] for e in entries.values()], torrents
+        )
+
+        # Sizes only for the entries that are listed, and not for add-ons.
+        sizes: dict[str, int] = {}
+
+        for entry in [e for e in found if not e["extra"]][:40]:
+            try:
+                sizes[entry["path"]] = (await asyncio.to_thread(repackage.source_stats, Path(entry["path"])))[1]
+            except OSError:
+                pass
+
+        state = tracking.load()
+        span = repackage_monitor.window()
+
+        if span is None:
+            window_line = "Packing window: none, packing starts at any time."
+        elif time_window.inside(span, repackage_monitor.now()):
+            window_line = f"Packing window: {time_window.label(span)}, open now."
+        elif repackage_monitor.window_open(state):
+            window_line = f"Packing window: {time_window.label(span)}, closed, but overridden for now."
+        else:
+            opens = time_window.next_start(span, repackage_monitor.now())
+            window_line = f"Packing window: {time_window.label(span)}, closed; the next one opens at {opens:%H:%M}."
+
+        text = packing_report(found, sizes, window_line)
+        waits = span is not None and not repackage_monitor.window_open(state)
+        extra = {"view": PackingView()} if waits else {}
+
+        if len(text) > 1800:
+            head = text.splitlines()[0]
+            await interaction.followup.send(
+                f"{head}\nThe list is long, so it is attached.",
+                file=discord.File(io.BytesIO(text.encode("utf-8")), filename="needs-packaging.txt"),
+                ephemeral=True,
+                **extra,
+            )
+            return
+
+        await interaction.followup.send(text, ephemeral=True, **extra)
 
     async def _finished(self) -> list[dict]:
         """Finished downloads in the PC category."""

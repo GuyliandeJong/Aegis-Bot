@@ -344,6 +344,44 @@ async def main():
     print("  queued by the command, AUTO off ->", [(n[0], n[1]) for n in notes.sent], "| no button asked for:", not any("view" in n[3] for n in notes.sent), "| folder:", sorted(str(p.relative_to(NEWDIR)) for p in NEWDIR.rglob("*") if p.is_file() and "Backlog" in p.name))
     os.environ.pop("GAMEVAULT_REPACKAGE_NEW_DIR")
 
+    print("\n== the packing window ==")
+    from datetime import datetime as DT
+    os.environ["GAMEVAULT_REPACKAGE_NEW_DIR"] = str(NEWDIR)
+    os.environ["GAMEVAULT_REPACKAGE_WINDOW"] = "02:00-04:00"
+    def queue(name, digest, key, **flags):
+        make_download(name, {"game.exe": 2000})
+        FakeQbt.torrents = [torrent(name, digest)]
+        st = tracking.load(); st["offered"] = []; st["repackaged"] = {}; st["skipped"] = []; st["games"] = {}; st["pack_now"] = 0
+        tracking.mark_downloaded(st, key, {"hash": digest, "name": name, "manual": True, "new": True, "start": True, **flags}); st["games"][key]["title"] = key.title(); tracking.save(st)
+    def made(word): return sorted(p.name for p in NEWDIR.rglob("*") if p.is_file() and word in p.name)
+    RM.now = lambda: DT(2026, 12, 10, 14, 0)
+    print("  window", RM.window(), "| at 14:00 open:", RM.window_open(), "| at 02:30 open:", (setattr(RM, "now", lambda: DT(2026, 12, 10, 2, 30)) or RM.window_open()), "| at 04:00 open:", (setattr(RM, "now", lambda: DT(2026, 12, 10, 4, 0)) or RM.window_open()))
+    RM.now = lambda: DT(2026, 12, 10, 14, 0)
+    queue("Window.Game.One.v1.0-G", "w1", "window game one")
+    notes = Notes(); mon = RM.RepackageMonitor(notes); await mon.check(); await settle(mon)
+    print("  14:00, queued job -> messages:", len(notes.sent), "| archives:", made("Window Game One"), "| started:", "w1" in tracking.load()["offered"])
+    RM.now = lambda: DT(2026, 12, 10, 2, 30)
+    await mon.check(); await settle(mon)
+    print("  02:30 -> messages:", [n[1] for n in notes.sent], "| archives:", len(made("Window Game One")))
+    RM.now = lambda: DT(2026, 12, 10, 14, 0)
+    queue("Window.Game.Two.v1.0-G", "w2", "window game two", now=True)
+    notes = Notes(); mon = RM.RepackageMonitor(notes); await mon.check(); await settle(mon)
+    print("  14:00, queued with now -> messages:", [n[1] for n in notes.sent], "| archives:", len(made("Window Game Two")))
+    queue("Window.Game.Three.v1.0-G", "w3", "window game three")
+    st = tracking.load(); st["pack_now"] = int(__import__("time").time()); tracking.save(st)
+    notes = Notes(); mon = RM.RepackageMonitor(notes); await mon.check(); await settle(mon)
+    print("  14:00, overridden for a while -> messages:", [n[1] for n in notes.sent], "| archives:", len(made("Window Game Three")))
+    st = tracking.load(); st["pack_now"] = int(__import__("time").time()) - 7 * 3600; tracking.save(st)
+    print("  the override ends after", RM.OVERRIDE_HOURS, "hours -> open at 14:00:", RM.window_open())
+    queue("Window.Game.Four.v1.0-G", "w4", "window game four")
+    st = tracking.load(); st["offered"] = ["w4"]; tracking.save(st)
+    notes = Notes(); mon = RM.RepackageMonitor(notes)
+    mon.start({"hash": "w4", "key": "window game four", "title": "Window Game Four", "torrent": "Window.Game.Four.v1.0-G", "tag": "v1.0", "content_path": "/qbt/PC/Window.Game.Four.v1.0-G", "size": 1, "new": True}); await settle(mon)
+    print("  a job that waited in the queue past the closing time -> messages:", len(notes.sent), "| archives:", len(made("Window Game Four")), "| offered again later:", "w4" not in tracking.load()["offered"])
+    os.environ["GAMEVAULT_REPACKAGE_WINDOW"] = "soon"; RM._window_warned = False
+    print("  not a window -> any time:", RM.window(), RM.window_open())
+    os.environ.pop("GAMEVAULT_REPACKAGE_WINDOW"); os.environ.pop("GAMEVAULT_REPACKAGE_NEW_DIR"); RM.now = lambda: DT.now()
+
     print("\n== releases that are not games ==")
     for n in ("Hades II", "Cyberpunk 2077 (v2.1 + 3 DLCs)", "Game.Update.v1.0.3-GROUP", "Game Name - Update Only", "Elden Ring Soundtrack", "Game Crack Only", "Update Fighters v1.0", "Patchwork Heroes"):
         print("  ", n, "->", R.is_extra(n))

@@ -38,7 +38,7 @@ from modules.gamevault.update_view import UpdatesView, describe
 from modules.torrents import pc_library
 from modules.torrents.qbittorrent_service import QBittorrentService
 from modules.torrents.release_name import pc_title
-from utils import theme
+from utils import theme, time_window
 from utils.embed_models import EmbedField
 from utils.embeds import create_embed
 from utils.formatting import format_bytes
@@ -110,6 +110,18 @@ def game_line(game: dict, with_added: bool = False) -> str:
     return line
 
 
+def starts_text(now: bool = False) -> str:
+    """When automatic packing starts, for a reply: right away, or when the window opens."""
+    span = repackage_monitor.window()
+
+    if now or span is None or repackage_monitor.window_open():
+        return "within a minute"
+
+    opens = time_window.next_start(span, repackage_monitor.now())
+
+    return f"at {opens:%H:%M} (the packing window is {time_window.label(span)})"
+
+
 class BacklogView(discord.ui.View):
     """The confirmation under /gamevault backlog."""
 
@@ -117,11 +129,20 @@ class BacklogView(discord.ui.View):
         super().__init__(timeout=600)
 
         self.jobs = jobs
-        button = discord.ui.Button(label=f"Pack {len(jobs)} game{'s' if len(jobs) != 1 else ''}", style=discord.ButtonStyle.danger)
-        button.callback = self._press
-        self.add_item(button)
+        count = f"{len(jobs)} game{'s' if len(jobs) != 1 else ''}"
+        waits = repackage_monitor.window() is not None and not repackage_monitor.window_open()
+        first = discord.ui.Button(
+            label=f"Pack {count}" + (" in the window" if waits else ""), style=discord.ButtonStyle.danger
+        )
+        first.callback = functools.partial(self._press, now=False)
+        self.add_item(first)
 
-    async def _press(self, interaction: discord.Interaction):
+        if waits:
+            now = discord.ui.Button(label=f"Pack {count} now", style=discord.ButtonStyle.secondary)
+            now.callback = functools.partial(self._press, now=True)
+            self.add_item(now)
+
+    async def _press(self, interaction: discord.Interaction, now: bool = False):
         if not _is_admin(interaction.user):
             await interaction.response.send_message("Only administrators can do that.", ephemeral=True)
             return
@@ -134,7 +155,7 @@ class BacklogView(discord.ui.View):
             tracking.mark_downloaded(
                 state,
                 key,
-                {"hash": digest, "name": torrent.get("name", ""), "manual": True, "new": True, "start": True},
+                {"hash": digest, "name": torrent.get("name", ""), "manual": True, "new": True, "start": True, "now": now},
             )
             state["games"][key]["title"] = title
             state["offered"] = [h for h in state["offered"] if h != digest]
@@ -145,7 +166,7 @@ class BacklogView(discord.ui.View):
         await interaction.response.edit_message(
             content=(
                 f"Queued {len(self.jobs)} download{'s' if len(self.jobs) != 1 else ''}. "
-                "They are packed one after the other, starting within a minute; "
+                f"They are packed one after the other, starting {starts_text(now)}; "
                 "each one posts its own result in the alert channel."
             ),
             view=None,
@@ -610,9 +631,10 @@ class GameVaultCog(commands.Cog):
     @app_commands.describe(
         game="A game in GameVault, or the title of a new game.",
         torrent="A finished download in the PC category.",
+        now="Pack it right away, also outside the packing window and without the button.",
     )
     @guarded
-    async def repackage(self, interaction: discord.Interaction, game: str, torrent: str):
+    async def repackage(self, interaction: discord.Interaction, game: str, torrent: str, now: bool = False):
         if not await self._admin_only(interaction):
             return
 
@@ -664,7 +686,9 @@ class GameVaultCog(commands.Cog):
         digest = str(found[0]["hash"]).lower()
         state = tracking.load()
         tracking.mark_downloaded(
-            state, key, {"hash": digest, "name": found[0].get("name", ""), "manual": True, "new": new_game}
+            state,
+            key,
+            {"hash": digest, "name": found[0].get("name", ""), "manual": True, "new": new_game, "start": now, "now": now},
         )
         state["games"][key]["title"] = title
 
@@ -682,8 +706,8 @@ class GameVaultCog(commands.Cog):
 
         if repackage.resemblance(title, found[0].get("name", "")) < repackage.RESEMBLES:
             kind += "Check the download: its name does not look like this title. "
-        if os.getenv("GAMEVAULT_REPACKAGE_AUTO", "false").strip().lower() in ("1", "true", "yes", "on"):
-            then = "Within a minute the packing starts by itself; the result is posted in the alert channel."
+        if now or os.getenv("GAMEVAULT_REPACKAGE_AUTO", "false").strip().lower() in ("1", "true", "yes", "on"):
+            then = f"The packing starts {starts_text(now)}; the result is posted in the alert channel."
         else:
             what = "New Game Downloaded" if new_game else "Update Downloaded"
             then = f"Within a minute \"{what}\" appears in the alert channel with the button that packs it."
@@ -757,7 +781,7 @@ class GameVaultCog(commands.Cog):
         await interaction.followup.send(
             f"{len(jobs)} finished downloads are not in GameVault ({format_bytes(total)}):\n"
             + "\n".join(lines)
-            + f"\nThey are packed one at a time into the new-game folder. {removal}",
+            + f"\nThey are packed one at a time into the new-game folder, starting {starts_text()}. {removal}",
             view=BacklogView(jobs),
             ephemeral=True,
         )

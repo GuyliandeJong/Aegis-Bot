@@ -14,6 +14,7 @@ from modules.gamevault.gamevault_service import GameVaultError, GameVaultService
 from modules.torrents import pc_library
 from modules.torrents.qbittorrent_service import QBittorrentService
 from modules.torrents.release_name import pc_title
+from utils import time_window
 from utils.formatting import format_bytes
 from utils.logger import logger
 from utils.open_messages import ExpiringView
@@ -48,6 +49,47 @@ def _find_file(roots: list[Path], name: str, depth: int = 3) -> Path | None:
                     return path
 
     return None
+
+
+# How long "pack now" ignores the packing window.
+OVERRIDE_HOURS = 6
+
+_window_warned = False
+
+
+def now() -> datetime:
+    """The local time; the checks replace it."""
+    return datetime.now()
+
+
+def window() -> tuple[int, int] | None:
+    """GAMEVAULT_REPACKAGE_WINDOW as (start, end) minutes after midnight; None: any time."""
+    global _window_warned
+
+    value = os.getenv("GAMEVAULT_REPACKAGE_WINDOW", "").strip()
+
+    if not value:
+        return None
+
+    span = time_window.parse(value)
+
+    if span is None and not _window_warned:
+        _window_warned = True
+        logger.warning("[GameVault] GAMEVAULT_REPACKAGE_WINDOW=%r is not a window like 02:00-04:00; packing is allowed at any time.", value)
+
+    return span
+
+
+def window_open(state: dict | None = None) -> bool:
+    """Whether automatic packing may start now: inside the window, no window, or overridden."""
+    span = window()
+
+    if span is None or time_window.inside(span, now()):
+        return True
+
+    pressed = (state if state is not None else tracking.load()).get("pack_now", 0) or 0
+
+    return time.time() - pressed < OVERRIDE_HOURS * 3600
 
 
 def target_dir() -> Path | None:
@@ -125,7 +167,7 @@ class RepackageView(ExpiringView):
             return
 
         self.stop()
-        self.monitor.start(self.job)
+        self.monitor.start({**self.job, "now": True})
         await interaction.response.send_message(
             f"Packing **{discord.utils.escape_markdown(self.job['title'])}** now. "
             "The result is posted here when it is done; a big game takes a while.",
@@ -193,6 +235,15 @@ class RepackageMonitor(BaseMonitor):
     async def _guarded(self, job: dict) -> None:
         try:
             async with self._lock:
+                # A job queued inside the window does not start after it closed,
+                # unless it was asked for by hand; check() picks it up again.
+                if not job.get("now") and not window_open():
+                    state = tracking.load()
+                    state["offered"] = [h for h in state["offered"] if h != job["hash"]]
+                    tracking.save(state)
+                    logger.info("[GameVault] %s waits for the packing window.", job.get("title"))
+                    return
+
                 await self.run_job(job)
         except Exception as ex:
             logger.exception("[GameVault] Repackaging crashed: %s", ex)
@@ -240,9 +291,15 @@ class RepackageMonitor(BaseMonitor):
             tracking.save(state)
             return
 
+        opened = window_open(state)
+
         for job in jobs:
             # "start": queued by /gamevault backlog, which was confirmed already.
             if job.get("start") or _flag("GAMEVAULT_REPACKAGE_AUTO", "false"):
+                # Outside the packing window it stays as it is and is looked at again each minute.
+                if not (opened or job.get("now")):
+                    continue
+
                 state["offered"].append(job["hash"])
                 self.start(job)
                 continue
@@ -312,12 +369,14 @@ class RepackageMonitor(BaseMonitor):
         key = None
         is_new = False
         start = False
+        now_flag = False
 
         for game_key, game in state["games"].items():
             if digest in game.get("downloads", {}):
                 key = game_key
                 is_new = bool(game["downloads"][digest].get("new"))
                 start = bool(game["downloads"][digest].get("start"))
+                now_flag = bool(game["downloads"][digest].get("now"))
                 break
 
         if key is None:
@@ -345,6 +404,7 @@ class RepackageMonitor(BaseMonitor):
             "size": int(torrent.get("size", 0) or 0),
             "new": is_new,
             "start": start,
+            "now": now_flag,
         }
 
     async def _offer(self, job: dict, state: dict) -> None:

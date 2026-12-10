@@ -13,10 +13,10 @@ through, and maintenance mode takes precedence while it is on.
 
 import json
 import os
-import re
 from datetime import datetime
 
 from config.paths import DATA_DIR
+from utils import time_window
 from utils.logger import logger
 
 
@@ -24,10 +24,6 @@ STATE_FILE = DATA_DIR / "quiet_hours.json"
 
 # Same limits as maintenance mode.
 MAX_HELD = 200
-
-_PATTERN = re.compile(
-    r"^\s*(\d{1,2})(?::(\d{2}))?\s*-\s*(\d{1,2})(?::(\d{2}))?\s*$"
-)
 
 _state: dict | None = None
 _warned = False
@@ -46,16 +42,10 @@ def window() -> tuple[int, int] | None:
     if not value:
         return None
 
-    match = _PATTERN.match(value)
+    span = time_window.parse(value)
 
-    if match:
-        sh, sm, eh, em = (int(g) if g else 0 for g in match.groups())
-
-        if sh < 24 and eh < 24 and sm < 60 and em < 60:
-            start, end = sh * 60 + sm, eh * 60 + em
-
-            if start != end:
-                return start, end
+    if span:
+        return span
 
     if not _warned:
         _warned = True
@@ -71,14 +61,7 @@ def active(moment: datetime | None = None) -> bool:
     if span is None:
         return False
 
-    moment = moment or now()
-    minute = moment.hour * 60 + moment.minute
-    start, end = span
-
-    if start < end:
-        return start <= minute < end
-
-    return minute >= start or minute < end
+    return time_window.inside(span, moment or now())
 
 
 def _load() -> dict:

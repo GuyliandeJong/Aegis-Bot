@@ -342,7 +342,7 @@ async def main():
     for auto in ("true", "false"):
         _os.environ["GAMEVAULT_REPACKAGE_AUTO"] = auto
         i = Interaction(); await cog.repackage.callback(cog, i, "Hades II", "abc123"); t = i.log[1][1]
-        print("  reply with auto", auto, "->", "starts by itself" in t, "| button" if "button" in t else "| no button", "| both:", "starts by itself" in t and "button" in t)
+        print("  reply with auto", auto, "->", "packing starts" in t, "| button" if "button" in t else "| no button", "| both:", "packing starts" in t and "button" in t)
     _os.environ.pop("GAMEVAULT_REPACKAGE_AUTO")
     saved_library = GCmd.GameVaultCog._library
     async def two_games(self): return {"hades ii": {"title": "Hades II", "files": []}, "hades iii": {"title": "Hades III", "files": []}}
@@ -384,6 +384,25 @@ async def main():
     await view.children[0].callback(pressed); st = tracking.load()
     gta = next(g for g in st["games"].values() if "gta666" in g.get("downloads", {}))["downloads"]["gta666"]
     print("  an administrator ->", pressed.log[0][1][:40], "| flags:", (gta["new"], gta["start"]), "| no longer skipped:", "gta666" not in st["skipped"])
+    from datetime import datetime as DT
+    os.environ["GAMEVAULT_REPACKAGE_WINDOW"] = "02:00-04:00"; RMon.now = lambda: DT(2026, 12, 10, 14, 0)
+    os.environ["GAMEVAULT_REPACKAGE_AUTO"] = "true"
+    ending = lambda i: i.log[1][1][i.log[1][1].index("is queued."):][:110]
+    i = Interaction(); await cog.repackage.callback(cog, i, "Cairn", "abc123"); print("  window closed, AUTO on ->", ending(i))
+    i = Interaction(); await cog.repackage.callback(cog, i, "Cairn", "abc123", now=True); print("  with now:true ->", ending(i))
+    os.environ["GAMEVAULT_REPACKAGE_AUTO"] = "false"
+    i = Interaction(); await cog.repackage.callback(cog, i, "Cairn", "abc123"); print("  window closed, AUTO off ->", ending(i))
+    i = Interaction(); await cog.repackage.callback(cog, i, "Cairn", "abc123", now=True); print("  AUTO off with now:true ->", ending(i))
+    i = Interaction(); await cog.backlog.callback(cog, i); view = i.log[1][3]
+    print("  backlog, window closed -> buttons:", [b.label for b in view.children], "|", i.log[1][1].splitlines()[-1][-70:])
+    pressed = Interaction(); pressed.response = types.SimpleNamespace(send_message=pressed._send, edit_message=pressed._send)
+    await view.children[1].callback(pressed); st = tracking.load()
+    print("  Pack now ->", pressed.log[0][1][-75:], "| flags:", sorted({(d["start"], d["now"]) for g in st["games"].values() for d in g.get("downloads", {}).values() if d.get("new")}))
+    RMon.now = lambda: DT(2026, 12, 10, 3, 0)
+    i = Interaction(); await cog.backlog.callback(cog, i)
+    print("  backlog, window open -> buttons:", [b.label for b in i.log[1][3].children])
+    for key in ("GAMEVAULT_REPACKAGE_WINDOW", "GAMEVAULT_REPACKAGE_AUTO"): os.environ.pop(key, None)
+    RMon.now = lambda: DT.now()
     del os.environ["GAMEVAULT_REPACKAGE_NEW_DIR"]
     GCmd.QBittorrentService = TwoQbt
     GCmd.QBittorrentService = FinishedQbt

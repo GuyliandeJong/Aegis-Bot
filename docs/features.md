@@ -1180,6 +1180,20 @@ the same by hand; without `GAMEVAULT_REPACKAGE_NEW_DIR` it packs into
 the re-index right after packing and not only after the first miss. This
 is a second writable mount (see below).
 
+**Packing window.** `GAMEVAULT_REPACKAGE_WINDOW` (for example
+`02:00-04:00`, in the container's time zone, so set `TZ`; empty means any
+time) limits when packing starts by itself, whether from
+`GAMEVAULT_REPACKAGE_AUTO` or from a queued backlog. Outside the window
+the downloads simply wait and are looked at again every minute, so they
+start when it opens, also after a restart of the bot. A pack that started
+inside the window runs to the end, even past the closing time; a job still
+queued behind it when the window closes waits for the next one. The
+override is by hand: the **Repackage** button on an "Update Downloaded" or
+"New Game Downloaded" message, the **Pack N games now** button of
+`/gamevault backlog`, and `now: true` on `/gamevault repackage` start the
+pack right away. Alerts held by `QUIET_HOURS` stay held, so with quiet
+hours that cover the window the results arrive in the morning summary.
+
 **Backlog.** `/gamevault backlog` (administrators; needs
 `GAMEVAULT_REPACKAGE_NEW_DIR`) lists the finished PC downloads that no
 game in GameVault matches, with the title and version the bot read from

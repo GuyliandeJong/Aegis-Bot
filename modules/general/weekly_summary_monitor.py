@@ -11,6 +11,7 @@ import discord
 from config.paths import DATA_DIR
 from core.base_monitor import BaseMonitor
 from core import activity_log, modules
+from modules.gamevault import play_stats
 from modules.jellyfin import watch_stats
 from modules.containers import image_updates, watchtower_updates
 from modules.containers.portainer_service import PortainerService
@@ -71,6 +72,8 @@ class WeeklySummaryMonitor(BaseMonitor):
         WEEKLY_SUMMARY_NEW_CONTENT  true (default) or false: the
                                     "New in Jellyfin" field
         WEEKLY_SUMMARY_WATCH_STATS  true (default) or false
+        WEEKLY_SUMMARY_PLAY_STATS   true (default) or false: the
+                                    "Played in GameVault" field
 
     Container updates are read from Watchtower's log through Portainer
     (modules/containers/watchtower_updates.py, WATCHTOWER_CONTAINER).
@@ -182,6 +185,7 @@ class WeeklySummaryMonitor(BaseMonitor):
         ("jellyfin", "🎞️ Transcoding", "_transcodes"),
         ("jellyfin", "💬 Subtitles", "_subtitles"),
         ("jellyfin", "🍿 Watched this week", "_watched"),
+        ("gamevault", "🎮 Played in GameVault", "_played"),
         ("general", "🔔 Alerts", "_alerts"),
         ("containers", "🔄 Container updates", "_container_updates"),
         ("containers", "📦 Images with updates", "_image_updates"),
@@ -708,6 +712,21 @@ class WeeklySummaryMonitor(BaseMonitor):
             total,
             [f"• {title}" for title in added],
         )
+
+    async def _played(self, since: float) -> str | None:
+        if not play_stats.enabled() or not play_stats.GameVaultService().configured:
+            return None
+
+        try:
+            text, totals = await play_stats.field(self.state.get("play_minutes"))
+        except Exception as ex:
+            logger.warning("[WeeklySummary] Play statistics unavailable: %s", ex)
+            return "Not available."
+
+        # Kept for the next summary, which shows the difference.
+        self.state["play_minutes"] = totals
+
+        return text
 
     @staticmethod
     async def _watched(since: float) -> str | None:

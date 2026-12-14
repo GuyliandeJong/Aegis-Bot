@@ -683,7 +683,7 @@ state changes.
 | Containers | Crashed, unhealthy and restarting Docker containers, through Portainer | 60 s |
 | Backup | Last successful backup older than `BACKUP_MAX_AGE_DAYS` (8) | Hourly |
 | Watchlist | Titles people are waiting for | Twice a day |
-| Weekly summary | Disk growth with a "full in" estimate, completed torrents, Jellyfin copies, new in Jellyfin, what was watched, qBittorrent restarts for lost peers, alerts, container updates | Once a week |
+| Weekly summary | Disk growth with a "full in" estimate, completed torrents, Jellyfin copies, new in Jellyfin, what was watched, what was played in GameVault, qBittorrent restarts for lost peers, alerts, container updates | Once a week |
 | Seed cleanup | Suggests removing torrents that are seeded enough | Once a week |
 | Heartbeat | Writes `data/heartbeat` for the watchdog script | 60 s |
 | Health endpoint | Serves `GET /health` for an uptime monitor (when `HEALTH_PORT` is set) | 30 s (start) |
@@ -832,8 +832,18 @@ WEEKLY_SUMMARY_DAY=sunday
 WEEKLY_SUMMARY_HOUR=10       # container time
 WEEKLY_SUMMARY_NEW_CONTENT=true   # false leaves out "New in Jellyfin"
 WEEKLY_SUMMARY_WATCH_STATS=true   # false leaves out "Watched this week"
+WEEKLY_SUMMARY_PLAY_STATS=true    # false leaves out "Played in GameVault"
 WATCHTOWER_CONTAINER=watchtower
 ```
+
+**Played in GameVault.** GameVault stores one playtime total per player and
+game and no history, so the bot keeps the totals at each summary and shows
+the difference: the total across the games played, then the top five with
+their time (and how many players, when more than one). The first summary
+only records the totals and says so. A total that went down, because a
+progress was reset, counts from zero. It needs the GameVault module and
+only the playtime your GameVault clients report. `WEEKLY_SUMMARY_PLAY_STATS=false`
+leaves the field out.
 
 Disk growth is measured from one summary to the next, so the first
 summary only shows current usage. Completed torrents and Jellyfin copies are

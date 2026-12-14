@@ -180,8 +180,9 @@ class GameVaultService:
     async def progresses(self) -> list[dict]:
         """
         Everyone's play states as {"user": name, "game_id": id,
-        "state": "PLAYING"} (GameVault: UNPLAYED, INFINITE, PLAYING,
-        COMPLETED, ABORTED_TEMPORARY, ABORTED_PERMANENT).
+        "state": "PLAYING", "minutes": total playtime in minutes} (GameVault:
+        UNPLAYED, INFINITE, PLAYING, COMPLETED, ABORTED_TEMPORARY,
+        ABORTED_PERMANENT).
         """
         data = await self._request("GET", "/progresses", {"limit": "5000"})
 
@@ -196,11 +197,17 @@ class GameVaultService:
 
             user = progress.get("user") if isinstance(progress.get("user"), dict) else {}
             game = progress.get("game") if isinstance(progress.get("game"), dict) else {}
+            try:
+                minutes = max(0, int(progress.get("minutes_played") or 0))
+            except (TypeError, ValueError):
+                minutes = 0
+
             rows.append(
                 {
                     "user": str(user.get("username") or ""),
                     "game_id": game.get("id"),
                     "state": str(progress.get("state") or ""),
+                    "minutes": minutes,
                 }
             )
 

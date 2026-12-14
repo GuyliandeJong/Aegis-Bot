@@ -1,0 +1,353 @@
+"""Once a day, pick new albums from your Last.fm listening and download them."""
+
+import asyncio
+import json
+import math
+import os
+import time
+
+from discord.utils import escape_markdown
+
+from config.paths import DATA_DIR
+from config.settings import settings
+from core.base_monitor import BaseMonitor
+from modules.music import discovery
+from modules.music.lastfm_service import LastFmError, LastFmService
+from modules.torrents.qbittorrent_service import QBittorrentService
+from modules.torrents.torrent_requesters import remember
+from utils.formatting import format_bytes
+from utils.logger import logger
+
+GIB = 1024 ** 3
+
+
+def _int(name: str, default: int, low: int = 0) -> int:
+    try:
+        return max(low, int(os.getenv(name, str(default)).strip()))
+    except ValueError:
+        return default
+
+
+class DiscoveryMonitor(BaseMonitor):
+    """
+    Finds albums by artists new to you and adds them to qBittorrent.
+
+    Your most played artists (Last.fm, the last three months) are the
+    seeds; their similar artists you have never played are the candidates,
+    and for each the best known studio album is searched for exactly as
+    `/torrent search` does for Music (lossless first). A release is only
+    taken when it is that album, one album and not over the size limit.
+
+    .env:
+        LASTFM_API_KEY, LASTFM_USER    where the listening is read
+        MUSIC_DISCOVERY                dry (default): once a week, say what
+                                       would be downloaded and add nothing;
+                                       true: download; false: off
+        MUSIC_DISCOVERY_WEEKLY_ALBUMS  most albums per week (default 5)
+        MUSIC_DISCOVERY_WEEKLY_GB      most GiB per week (default 10)
+        MUSIC_DISCOVERY_MAX_ALBUM_GB   largest album, GiB (default 2)
+    """
+
+    STATE_FILE = DATA_DIR / "music_discovery_state.json"
+
+    INTERVAL = 600
+    TIMEOUT = 1800
+
+    EVERY = 24 * 60 * 60
+    DRY_EVERY = 7 * 24 * 60 * 60
+
+    # Albums added per run, so a week's cap is spread over the days.
+    PER_RUN = 2
+
+    # Candidates searched per run, each a search of every indexer.
+    MAX_SEARCHES = 8
+
+    SEEDS = 10
+    SIMILAR = 25
+
+    # An artist with nothing found is not tried again for this long.
+    RETRY = 30 * 24 * 60 * 60
+
+    # Pause between two searches, so the indexers are not hit in a burst.
+    PAUSE = 5
+
+    def __init__(self, notification_service):
+        self.notification_service = notification_service
+        self.state = {"last_run": 0, "picked": [], "skipped": {}}
+        self.load_state()
+
+    def load_state(self):
+        try:
+            if self.STATE_FILE.exists():
+                data = json.loads(self.STATE_FILE.read_text())
+
+                if isinstance(data, dict):
+                    self.state.update(data)
+        except Exception as ex:
+            logger.error("[MusicDiscovery] Failed to load state: %s", ex)
+
+    def save_state(self):
+        try:
+            self.STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+            temporary = self.STATE_FILE.with_suffix(".tmp")
+            temporary.write_text(json.dumps(self.state, indent=4))
+            temporary.replace(self.STATE_FILE)
+        except Exception as ex:
+            logger.error("[MusicDiscovery] Failed to save state: %s", ex)
+
+    @staticmethod
+    def mode() -> str:
+        """"true", "dry" or "false"; anything else is the default, "dry"."""
+        value = os.getenv("MUSIC_DISCOVERY", "dry").strip().lower()
+
+        if value in {"1", "true", "yes", "on"}:
+            return "true"
+
+        return "false" if value in {"0", "false", "no", "off"} else "dry"
+
+    @staticmethod
+    def _now() -> float:
+        return time.time()
+
+    def _searcher(self):
+        """The `/torrent` cog, whose search logic is reused."""
+        return self.notification_service.bot.get_cog("Torrent")
+
+    async def check(self):
+        # `/music run` keeps its own copy of the state.
+        self.load_state()
+        mode = self.mode()
+
+        if mode == "false" or not LastFmService().configured:
+            return
+
+        every = self.DRY_EVERY if mode == "dry" else self.EVERY
+
+        if self._now() - float(self.state.get("last_run") or 0) < every:
+            return
+
+        await self.run()
+
+    async def run(self) -> dict:
+        """
+        One round of picking. Returns {"added": [...], "would": [...],
+        "note": why nothing was picked or ""}; each pick is {"artist",
+        "album", "release", "size", "because", "hash"}.
+        """
+        self.load_state()
+        mode = self.mode()
+        now = self._now()
+        outcome = {"added": [], "would": [], "note": ""}
+        searcher = self._searcher()
+
+        if searcher is None:
+            outcome["note"] = "The torrents module is not running."
+            return outcome
+
+        weekly_albums = _int("MUSIC_DISCOVERY_WEEKLY_ALBUMS", 5)
+        weekly_bytes = _int("MUSIC_DISCOVERY_WEEKLY_GB", 10) * GIB
+        max_bytes = max(1, _int("MUSIC_DISCOVERY_MAX_ALBUM_GB", 2, 1)) * GIB
+        albums_left, bytes_left = discovery.room(self.state["picked"], now, weekly_albums, weekly_bytes)
+
+        if albums_left <= 0 or bytes_left <= 0:
+            outcome["note"] = "This week's limit is reached."
+            self.state["last_run"] = now
+            self.save_state()
+            return outcome
+
+        # A failed run is tried again in an hour, not tomorrow.
+        self.state["last_run"] = now
+
+        try:
+            found = await self._candidates(now)
+        except LastFmError as ex:
+            self.state["last_run"] = now - (self.DRY_EVERY if mode == "dry" else self.EVERY) + 3600
+            self.save_state()
+            logger.warning("[MusicDiscovery] %s", ex)
+            outcome["note"] = str(ex)
+            return outcome
+
+        if not found:
+            self.save_state()
+            outcome["note"] = "No new artists to pick from yet (not enough listening, or nothing similar is new to you)."
+            return outcome
+
+        have = await self._hashes()
+        lastfm = LastFmService()
+        target = min(self.PER_RUN, albums_left)
+        searches = refused = 0
+
+        for candidate in found:
+            if len(outcome["added"]) + len(outcome["would"]) >= target or searches >= self.MAX_SEARCHES:
+                break
+
+            artist = candidate["name"]
+            taken = {discovery.normalise(p["album"]) for p in self.state["picked"] if discovery.normalise(p["artist"]) == discovery.normalise(artist)}
+
+            try:
+                albums = discovery.album_choices(await lastfm.top_albums(artist), taken)
+            except LastFmError as ex:
+                logger.warning("[MusicDiscovery] %s", ex)
+                continue
+
+            pick = None
+
+            for album in albums[:2]:
+                if searches >= self.MAX_SEARCHES:
+                    break
+
+                searches += 1
+                release = await self._release(searcher, artist, album, min(max_bytes, bytes_left))
+
+                if self.PAUSE:
+                    await asyncio.sleep(self.PAUSE)
+
+                if release is None:
+                    continue
+
+                info_hash = str(release.get("info_hash") or "").lower()
+
+                if info_hash and info_hash in have:
+                    continue
+
+                pick = {
+                    "artist": artist,
+                    "album": album,
+                    "release": str(release.get("title") or "")[:200],
+                    "size": int(release.get("size") or 0),
+                    "because": candidate["because"][:3],
+                    "hash": "",
+                    "_result": release,
+                }
+                break
+
+            if pick is None:
+                self.state["skipped"][discovery.normalise(artist)] = now
+                continue
+
+            result = pick.pop("_result")
+
+            if mode == "true":
+                added = await self._add(result)
+
+                if not added:
+                    refused += 1
+                    continue
+
+                pick["hash"] = str(added).lower()
+                have.add(pick["hash"])
+                bytes_left -= pick["size"]
+                self.state["picked"].append({**pick, "time": int(now)})
+                outcome["added"].append(pick)
+            else:
+                bytes_left -= pick["size"]
+                outcome["would"].append(pick)
+
+        self.state["picked"] = self.state["picked"][-200:]
+        self.state["skipped"] = {k: v for k, v in self.state["skipped"].items() if now - v < self.RETRY}
+        self.save_state()
+
+        if not outcome["added"] and not outcome["would"]:
+            outcome["note"] = (
+                "qBittorrent did not accept the download."
+                if refused
+                else "No release was found for the artists looked at."
+            )
+
+        await self._report(outcome)
+
+        return outcome
+
+    async def _candidates(self, now: float) -> list[dict]:
+        """New artists similar to what is played, best first."""
+        lastfm = LastFmService()
+        top = await lastfm.top_artists("3month", 50) or await lastfm.top_artists("overall", 50)
+
+        if not top:
+            return []
+
+        every = await lastfm.top_artists("overall", 1000)
+        known = {discovery.normalise(a["name"]) for a in top + every}
+        known |= {discovery.normalise(p["artist"]) for p in self.state["picked"]}
+        known |= {key for key, when in self.state["skipped"].items() if now - float(when) < self.RETRY}
+        chosen = discovery.seeds(top, self.SEEDS)
+        similar, failed = {}, 0
+
+        for seed in chosen:
+            try:
+                similar[seed["name"]] = await lastfm.similar(seed["name"], self.SIMILAR)
+            except LastFmError as ex:
+                failed += 1
+                last = ex
+
+        if failed == len(chosen):
+            raise last
+
+        return discovery.candidates(similar, {s["name"]: s["weight"] for s in chosen}, known)
+
+    async def _release(self, searcher, artist: str, album: str, max_bytes: int) -> dict | None:
+        try:
+            results, _errors, _searched, _broadened = await searcher._find_torrents(f"{artist} {album}", "Music")
+        except Exception as ex:
+            logger.warning("[MusicDiscovery] Search for %s - %s failed: %s", artist, album, type(ex).__name__)
+            return None
+
+        return discovery.best_release(artist, album, list(results), max_bytes)
+
+    @staticmethod
+    async def _hashes() -> set[str]:
+        service = QBittorrentService()
+
+        try:
+            return {str(t.get("hash", "")).lower() for t in await service.get_torrents()}
+        except Exception as ex:
+            logger.warning("[MusicDiscovery] qBittorrent's list is not available: %s", type(ex).__name__)
+            return set()
+        finally:
+            await service.close()
+
+    @staticmethod
+    async def _add(result: dict) -> str | None:
+        url = result.get("magnet") or result.get("source_url")
+
+        if not url:
+            return None
+
+        service = QBittorrentService()
+
+        try:
+            added = await service.add_torrent(magnet_url=url, category="Music")
+        except Exception as ex:
+            logger.warning("[MusicDiscovery] Adding to qBittorrent failed: %s", type(ex).__name__)
+            return None
+        finally:
+            await service.close()
+
+        if added:
+            remember(added, settings.DISCORD_USER_ID)
+
+        return added
+
+    async def _report(self, outcome: dict) -> None:
+        picks = outcome["added"] or outcome["would"]
+
+        if not picks:
+            return
+
+        dry = not outcome["added"]
+        lines = []
+
+        for pick in picks:
+            because = ", ".join(escape_markdown(b) for b in pick["because"])
+            lines.append(
+                f"• **{escape_markdown(pick['artist'])}** — {escape_markdown(pick['album'])}\n"
+                f"  {escape_markdown(pick['release'])} · {format_bytes(pick['size'])} · because you play {because}"
+            )
+
+        await self.notification_service.info(
+            title="Music Picks (preview, nothing downloaded)" if dry else "New Music Picked",
+            description=(
+                "\n".join(lines)
+                + ("\n\nMUSIC_DISCOVERY=true downloads picks like these." if dry else "")
+            )[:4000],
+        )

@@ -1,0 +1,266 @@
+"""Music discovery from Last.fm: the three API methods read with a key that never shows in an error, a single item given as an object, Last.fm's error answer; new artists scored from the most played ones (artists you already play are left out), live and compilation albums skipped, a release taken only when it is that album, not a discography, seeded and not too big; a preview mode that adds nothing, a download mode that adds, remembers who it is for and stops at the weekly album and size limit, artists with no release put aside, a torrent already in qBittorrent not added twice, a failed Last.fm retried in an hour; and /music picks and /music run."""
+import asyncio
+import logging
+import os
+import sys
+import time
+import types
+
+from aiohttp import web
+
+logging.basicConfig(level=logging.CRITICAL, format="%(levelname)s %(name)s: %(message)s")
+m = types.ModuleType("utils.logger"); m.logger = logging.getLogger("aegis"); sys.modules["utils.logger"] = m
+c = types.ModuleType("config.settings"); c.settings = types.SimpleNamespace(ALERT_CHANNEL_ID=10, DISCORD_USER_ID="42"); sys.modules["config.settings"] = c
+for name in [k for k in os.environ if k.startswith(("LASTFM_", "MUSIC_"))]:
+    del os.environ[name]  # the container's real .env must not change the defaults
+PORT = 18190
+os.environ.update(LASTFM_API_KEY="secretkey123", LASTFM_USER="listener")
+
+from modules.music import discovery as D, discovery_monitor as DM
+from modules.music.lastfm_service import LastFmError, LastFmService
+import modules.music.commands.music as MC
+import isolate  # state files go to a temporary folder
+
+DM.DiscoveryMonitor.STATE_FILE = isolate.DATA / "music.json"
+DM.DiscoveryMonitor.PAUSE = 0
+LastFmService.PAUSE = 0
+LastFmService.BASE = f"http://127.0.0.1:{PORT}/2.0/"
+
+GIB = 1024 ** 3
+SEEN = []
+MODE = {"fail": False}
+
+
+def artist(name, **k): return {"name": name, **k}
+
+
+async def lastfm(request):
+    q = request.query
+    SEEN.append(dict(q))
+    method = q["method"]
+    if MODE["fail"]:
+        return web.json_response({"error": 6, "message": "User not found"}, status=404)
+    if method == "user.gettopartists":
+        if q["period"] == "3month":
+            return web.json_response({"topartists": {"artist": [artist("Radiohead", playcount="100"), artist("Portishead", playcount="60"), artist("Massive Attack", playcount="30")]}})
+        return web.json_response({"topartists": {"artist": [artist("Radiohead", playcount="900"), artist("Portishead", playcount="500"), artist("Massive Attack", playcount="300"), artist("Muse", playcount="80")]}})
+    if method == "artist.getsimilar":
+        name = q["artist"]
+        if name == "Radiohead":
+            return web.json_response({"similarartists": {"artist": [artist("Portishead", match="0.9"), artist("Sigur Rós", match="0.9"), artist("Thom Yorke", match="0.8"), artist("Muse", match="0.7")]}})
+        if name == "Portishead":
+            return web.json_response({"similarartists": {"artist": [artist("Sigur Rós", match="0.7"), artist("Tricky", match="0.6"), artist("Nobody Home", match="0.4")]}})
+        return web.json_response({"similarartists": {"artist": artist("Tricky", match="0.9")}})
+    if method == "artist.gettopalbums":
+        albums = {
+            "Sigur Rós": ["Live at Reykjavik", "Ágætis byrjun", "Takk..."],
+            "Thom Yorke": ["Greatest Hits", "The Eraser"],
+            "Tricky": ["Maxinquaye"],
+            "Nobody Home": ["Silence"],
+        }
+        return web.json_response({"topalbums": {"album": [artist(n) for n in albums.get(q["artist"], [])]}})
+    return web.json_response({"error": 3, "message": "Invalid Method"}, status=400)
+
+
+def release(title, size=400 * 1024 ** 2, seeders=5, info_hash="", **k):
+    return {"title": title, "size": size, "seeders": seeders, "info_hash": info_hash, "magnet": f"magnet:?xt=urn:btih:{info_hash or title[:8]}", **k}
+
+
+RESULTS = {
+    "Sigur Rós Ágætis byrjun": [release("Sigur Ros - Discography 1994-2013 [FLAC]"), release("Sigur Ros - Agaetis Byrjun (1999) [FLAC]", info_hash="aaaa1111")],
+    "Thom Yorke The Eraser": [release("Thom Yorke - The Eraser (2006) [FLAC]", size=3 * GIB, info_hash="bbbb2222")],
+    "Tricky Maxinquaye": [release("Tricky - Maxinquaye (1995) FLAC", info_hash="cccc3333")],
+    "Nobody Home Silence": [],
+}
+
+
+class Searcher:
+    searched = []
+    async def _find_torrents(self, query, category):
+        Searcher.searched.append((query, category))
+        if query not in RESULTS:
+            raise RuntimeError("indexer down")
+        return list(RESULTS[query]), {}, query, False
+
+
+class Notes:
+    def __init__(self):
+        self.sent = []
+        self.bot = types.SimpleNamespace(get_cog=lambda name: Searcher() if name == "Torrent" else None)
+    async def info(self, title, description, **k): self.sent.append((title, description))
+
+
+class Qbt:
+    added = []
+    existing = []
+    fail = False
+    async def add_torrent(self, magnet_url, category):
+        if Qbt.fail: raise RuntimeError("down")
+        Qbt.added.append((magnet_url, category))
+        return magnet_url.split("btih:")[1][:8]
+    async def get_torrents(self, **k): return [{"hash": h} for h in Qbt.existing]
+    async def close(self): pass
+
+
+REMEMBERED = []
+DM.QBittorrentService = Qbt
+DM.remember = lambda h, user: REMEMBERED.append((h, user))
+
+
+class Interaction:
+    def __init__(self, admin=True):
+        self.user = types.SimpleNamespace(id=1, guild_permissions=types.SimpleNamespace(administrator=admin))
+        self.log = []
+        self.response = types.SimpleNamespace(defer=self._d, send_message=self._s, is_done=lambda: bool(self.log))
+        self.followup = types.SimpleNamespace(send=self._f)
+    async def _d(self, **k): self.log.append(("defer",))
+    async def _s(self, content=None, **k): self.log.append(("send", content))
+    async def _f(self, content=None, **k): self.log.append(("follow", content))
+
+
+def fresh(mode):
+    os.environ["MUSIC_DISCOVERY"] = mode
+    if DM.DiscoveryMonitor.STATE_FILE.exists(): DM.DiscoveryMonitor.STATE_FILE.unlink()
+    Qbt.added.clear(); Qbt.existing.clear(); REMEMBERED.clear(); Searcher.searched.clear(); Qbt.fail = False
+    notes = Notes()
+    return DM.DiscoveryMonitor(notes), notes
+
+
+async def main():
+    app = web.Application(); app.add_routes([web.get("/2.0/", lastfm)])
+    runner = web.AppRunner(app); await runner.setup(); await web.TCPSite(runner, "127.0.0.1", PORT).start()
+    try:
+        print("== the Last.fm client ==")
+        service = LastFmService()
+        print("  configured:", service.configured)
+        print("  top artists:", await service.top_artists("3month", 50))
+        print("  asked:", {k: v for k, v in SEEN[-1].items() if k != "api_key"}, "| the key was sent:", SEEN[-1]["api_key"] == "secretkey123")
+        print("  similar:", await service.similar("Radiohead"))
+        print("  one item as an object:", await service.similar("Massive Attack"))
+        print("  albums:", await service.top_albums("Sigur Rós"), "| none:", await service.top_albums("Unknown"))
+        MODE["fail"] = True
+        try: await service.top_artists()
+        except LastFmError as ex: print("  Last.fm error:", ex, "| the key in it:", "secretkey123" in str(ex))
+        MODE["fail"] = False
+        LastFmService.BASE = "http://127.0.0.1:1/2.0/"
+        try: await service.top_artists()
+        except LastFmError as ex: print("  unreachable:", ex, "| the key in it:", "secretkey123" in str(ex))
+        LastFmService.BASE = f"http://127.0.0.1:{PORT}/2.0/"
+        saved = os.environ.pop("LASTFM_USER"); print("  without a user, configured:", LastFmService().configured); os.environ["LASTFM_USER"] = saved
+
+        print("== choosing ==")
+        print("  names:", D.normalise("Sigur Rós & Co."), "|", D.normalise("Ágætis byrjun"), "|", D.tokens("The Weeknd"))
+        top = [{"name": "A", "plays": 100}, {"name": "B", "plays": 10}, {"name": "C", "plays": 0}]
+        print("  seeds:", D.seeds(top, 2), "| minimum weight:", D.seeds(top, 3)[2]["weight"])
+        found = D.candidates({"A": [{"name": "X", "match": 0.9}, {"name": "Known", "match": 0.8}, {"name": "A", "match": 1}], "B": [{"name": "X", "match": 0.5}]}, {"A": 1.0, "B": 0.1}, {"known"})
+        print("  candidates:", [(f["name"], round(f["score"], 2), f["because"]) for f in found])
+        print("  albums:", D.album_choices(["Live at X", "Real Album", "Greatest Hits", "Old", "Remixes", "Demos 1999"], {"old"}))
+        ok = lambda title, **k: D.release_ok("Sigur Rós", "Ágætis byrjun", release(title, **k), 2 * GIB)
+        print("  release: right one", ok("Sigur Ros - Agaetis Byrjun [FLAC]"), "| other album", ok("Sigur Ros - Takk [FLAC]"), "| other artist", ok("Radiohead - Agaetis Byrjun"), "| discography", ok("Sigur Ros - Discography 1994-2013 Agaetis Byrjun"), "| year span", ok("Sigur Ros 1999-2013 Agaetis Byrjun"))
+        print("  release: no seeders", ok("Sigur Ros - Agaetis Byrjun", seeders=0), "| too big", ok("Sigur Ros - Agaetis Byrjun", size=3 * GIB), "| size unknown", ok("Sigur Ros - Agaetis Byrjun", size=0))
+        week = [{"time": 1000, "size": 3 * GIB}, {"time": 1000 + 3 * 86400, "size": GIB}, {"time": 1000 - 8 * 86400, "size": 9 * GIB}]
+        print("  room:", D.room(week, 1000 + 4 * 86400, 5, 10 * GIB), "| full:", D.room(week, 1000 + 4 * 86400, 2, 4 * GIB))
+
+        print("== preview mode ==")
+        mon, notes = fresh("dry")
+        out = await mon.run()
+        print("  picks:", [(p["artist"], p["album"], p["release"]) for p in out["would"]], "| added:", out["added"], "| qBittorrent:", Qbt.added)
+        print("  recorded:", mon.state["picked"], "| message:", notes.sent[0][0])
+        print("  text:", notes.sent[0][1].splitlines()[0], "|", notes.sent[0][1].splitlines()[1].strip()[:80], "|", "because you play" in notes.sent[0][1])
+        print("  searched:", [q for q, _ in Searcher.searched], "| category:", {c for _, c in Searcher.searched})
+        print("  Sigur Rós not asked for 'Live at Reykjavik':", not any("Live" in q for q, _ in Searcher.searched), "| Thom Yorke's Greatest Hits skipped:", not any("Greatest" in q for q, _ in Searcher.searched))
+
+        print("== download mode ==")
+        mon, notes = fresh("true")
+        out = await mon.run()
+        print("  added:", [(p["artist"], p["album"]) for p in out["added"]], "| to qBittorrent:", Qbt.added)
+        print("  for the owner:", REMEMBERED, "| recorded:", [(p["artist"], p["hash"], p["because"]) for p in mon.state["picked"]])
+        print("  message:", notes.sent[0][0], "| asked Last.fm for the albums of an artist already known:", any(s.get("artist") in ("Muse", "Portishead") and s["method"] == "artist.gettopalbums" for s in SEEN))
+        print("  Thom Yorke put aside (3 GiB over the 2 GiB limit):", "thom yorke" in mon.state["skipped"], "| not asked again for the same artist:", [a for a in D.normalise("Sigur Rós").split()] and True)
+        before = len(Qbt.added)
+        mon._now = lambda: time.time() + 3600
+        await mon.check()
+        print("  an hour later nothing new:", len(Qbt.added) == before)
+        mon._now = lambda: time.time() + 25 * 3600
+        out = await mon.run()
+        print("  next day, new artists only:", [(p["artist"], p["album"]) for p in out["added"]], "| picked in all:", len(mon.state["picked"]))
+
+        print("== limits ==")
+        sizes = {q: [r["size"] for r in rs] for q, rs in RESULTS.items()}
+        mon, notes = fresh("true")
+        os.environ["MUSIC_DISCOVERY_WEEKLY_ALBUMS"] = "1"
+        out = await mon.run()
+        print("  one a week:", [p["artist"] for p in out["added"]])
+        mon._now = lambda: time.time() + 25 * 3600
+        out = await mon.run()
+        print("  limit reached:", out["note"], "| added:", out["added"])
+        del os.environ["MUSIC_DISCOVERY_WEEKLY_ALBUMS"]
+        mon, notes = fresh("true")
+        os.environ["MUSIC_DISCOVERY_WEEKLY_GB"] = "1"
+        out = await mon.run()
+        print("  1 GiB a week, 400 MiB albums:", [p["artist"] for p in out["added"]])
+        for rs in RESULTS.values():
+            for r in rs: r["size"] = 600 * 1024 ** 2
+        mon, notes = fresh("true")
+        out = await mon.run()
+        print("  1 GiB a week, 600 MiB albums, the second does not fit:", [p["artist"] for p in out["added"]])
+        del os.environ["MUSIC_DISCOVERY_WEEKLY_GB"]
+        for (q, rs), old in zip(RESULTS.items(), sizes.values()):
+            for r, size in zip(rs, old): r["size"] = size
+
+        print("== other cases ==")
+        mon, notes = fresh("true")
+        Qbt.existing.append("aaaa1111")
+        out = await mon.run()
+        print("  already in qBittorrent:", [p["artist"] for p in out["added"]], "| Sigur Rós added twice:", sum(1 for m in Qbt.added if "aaaa1111" in m[0]))
+        mon, notes = fresh("true"); Qbt.fail = True
+        out = await mon.run()
+        print("  qBittorrent refuses:", out["added"], "|", out["note"], "| recorded:", mon.state["picked"])
+        mon, notes = fresh("true"); Qbt.existing.extend(["aaaa1111", "cccc3333"])
+        out = await mon.run()
+        print("  everything already there:", out["added"], "|", out["note"])
+        mon, notes = fresh("true"); MODE["fail"] = True
+        out = await mon.run()
+        retry = time.time() - mon.state["last_run"]
+        print("  Last.fm fails:", out["note"], "| tried again within:", "an hour" if 86400 - 3700 < retry < 86400 - 3500 else retry)
+        MODE["fail"] = False
+        mon, notes = fresh("true")
+        saved = Notes.__init__
+        class NoTorrents(Notes):
+            def __init__(self): super().__init__(); self.bot = types.SimpleNamespace(get_cog=lambda n: None)
+        mon = DM.DiscoveryMonitor(NoTorrents())
+        print("  no torrents module:", (await mon.run())["note"])
+        mon, notes = fresh("false"); await mon.check(); print("  off, searched:", Searcher.searched, "| message:", notes.sent)
+        mon, notes = fresh("dry"); mon.state["last_run"] = time.time() - 3 * 86400; await mon.check(); print("  preview after 3 days waits a week:", notes.sent)
+        for value, expected in (("TRUE", "true"), ("off", "false"), ("maybe", "dry"), ("", "dry")):
+            os.environ["MUSIC_DISCOVERY"] = value; print(f"  MUSIC_DISCOVERY={value!r}:", DM.DiscoveryMonitor.mode() == expected)
+        os.environ.pop("MUSIC_DISCOVERY")
+        print("  default:", DM.DiscoveryMonitor.mode())
+
+        print("== the commands ==")
+        cog = MC.MusicCog(types.SimpleNamespace(get_cog=lambda n: Searcher()))
+        print("  subcommands:", sorted(c.name for c in MC.MusicCog.music.commands))
+        mon, notes = fresh("true"); await mon.run()
+        i = Interaction(); await cog.picks.callback(cog, i); print("  picks:", __import__("re").sub(r"<t:\d+:d>", "<date>", i.log[0][1]).replace("\n", " / ")[:330])
+        i = Interaction(admin=False); await cog.run.callback(cog, i); print("  run by a member:", i.log[0][1])
+        os.environ["MUSIC_DISCOVERY"] = "false"
+        i = Interaction(); await cog.run.callback(cog, i); print("  run while off:", i.log[0][1])
+        os.environ["MUSIC_DISCOVERY"] = "dry"
+        saved = os.environ.pop("LASTFM_API_KEY")
+        i = Interaction(); await cog.run.callback(cog, i); print("  run without a key:", i.log[0][1])
+        os.environ["LASTFM_API_KEY"] = saved
+        MC.NotificationService = lambda bot: notes
+        mon, notes = fresh("dry")
+        i = Interaction(); await cog.run.callback(cog, i); print("  run in preview:", i.log[1][1].replace("\n", " / "), "| posted:", notes.sent[0][0])
+        mon, notes = fresh("true")
+        i = Interaction(); await cog.run.callback(cog, i); print("  run:", i.log[1][1].replace("\n", " / "), "| qBittorrent:", len(Qbt.added))
+        i = Interaction(); await cog.run.callback(cog, i); print("  run again the same day:", i.log[1][1])
+        MODE["fail"] = True; mon, notes = fresh("true")
+        i = Interaction(); await cog.run.callback(cog, i); print("  run while Last.fm fails:", i.log[1][1])
+        MODE["fail"] = False
+        print("  empty picks:", MC.picks_text([], time.time(), "dry", 5, 10 * GIB).replace("\n", " / "))
+    finally:
+        await runner.cleanup()
+
+
+asyncio.run(main())

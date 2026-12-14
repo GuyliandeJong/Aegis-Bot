@@ -26,6 +26,8 @@ off, and its commands and alerts do not exist.
 | `/wol` | Wakes the configured computer, or reports that it is already awake | Administrators | wol |
 | `/gamevault status` | Whether GameVault is up, its version and how many games it holds | Everyone | gamevault |
 | `/gamevault search`, `/gamevault recent` | Games by title; the games added last | Everyone | gamevault |
+| `/music picks` | The albums the bot picked for you, and what is left of this week's limit | Everyone (private reply) | music |
+| `/music run` | Picks music now instead of waiting for the next run | Administrators | music |
 | `/gamevault reindex` | Makes GameVault read its games folder again | Administrators | gamevault |
 | `/jellyfin playing` | What is being played on your own Jellyfin server now: who, on which device, progress, and whether it transcodes and why | Administrators (private reply) | jellyfin |
 | `/jellyfin movies` | Looks up a movie on all Jellyfin servers, with watched state; the title has autocomplete | Everyone (private reply) | jellyfin |
@@ -395,6 +397,50 @@ Size to expect: a CD-quality FLAC album is roughly 250 to 400 MB, a
 hi-res 24-bit/96 kHz one 1 GB or more, and a discography several GB. The
 size is shown for every result.
 
+### Music discovery
+
+Needs the `music` module (`LASTFM_API_KEY` and `LASTFM_USER`, a public
+Last.fm profile) and the torrents module with Jackett. It gives you new
+music without asking for it:
+
+1. The artists you played most in the last three months (Last.fm, the
+   top ten) are the seeds.
+2. Each seed's similar artists (`artist.getSimilar`) are the candidates,
+   scored by how similar they are and how much you play the seed. Artists
+   already anywhere in your Last.fm history, and artists picked before,
+   are left out, so every pick is new to you.
+3. For a candidate the best known studio album is searched exactly as
+   `/torrent search` does for Music, lossless first. Live, greatest hits,
+   remix, tribute and other compilation albums are not looked for.
+4. A release is only taken when its name holds the artist and the album,
+   it is not a discography, someone is seeding it and it states a size
+   within `MUSIC_DISCOVERY_MAX_ALBUM_GB` (default 2). It goes into
+   qBittorrent in the Music category and is reported like any other
+   download.
+
+```text
+MUSIC_DISCOVERY=dry            # dry (default), true or false
+MUSIC_DISCOVERY_WEEKLY_ALBUMS=5
+MUSIC_DISCOVERY_WEEKLY_GB=10
+MUSIC_DISCOVERY_MAX_ALBUM_GB=2
+```
+
+`dry` is the default: once a week the bot posts "Music Picks (preview,
+nothing downloaded)" with what it would download and adds nothing, so you
+can see the taste before it spends disk space. `true` downloads, at most
+two albums per day and within the weekly limits of albums and size; each
+run that adds something posts "New Music Picked" with the release and the
+artists you play that it is based on. A weekly limit that is reached ends
+the run quietly; an artist for which no matching release is found is not
+tried again for 30 days; a torrent already in qBittorrent is not added
+twice. If Last.fm does not answer the run is tried again in an hour.
+
+`/music picks` shows the recent picks and what is left of the week;
+`/music run` (administrators) picks now, in the current mode. Last.fm's
+API terms allow non-commercial use, which covers a bot on your own server.
+What the bot reads of your listening is only the artist names and play
+counts that your public Last.fm profile already shows.
+
 ### Watchlist
 
 When `/torrent search` finds nothing, or only cam releases, the message
@@ -550,6 +596,7 @@ state changes.
 | Uptime | Public services answering, TLS certificates expiring | 5 min |
 | Minecraft | Players joining and leaving (optional), watched servers down | 60 s |
 | GameVault | New games added to the library | 10 min |
+| Music discovery | Picks new albums from your Last.fm listening and downloads them | 10 min (picks once a day) |
 | Torrent | Completed downloads | 10 s |
 | Torrent health | Stalled (after `TORRENT_STALL_HOURS`, default 24), errored, stopped and resumed torrents | 10 s |
 | VPN | qBittorrent using the home address, or reporting no connection | 2 min |

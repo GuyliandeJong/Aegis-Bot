@@ -287,6 +287,21 @@ there when it gets such a check.
   GameVault lists the archive. The 7z archive is checked with `7z t` and
   `7z l -slt`, whose output differs between 7-Zip versions (folders are
   `Folder = +` before 21 and `Attributes = D` after); both are handled.
+- `modules/music/lastfm_service.py` reads `user.getTopArtists`,
+  `artist.getSimilar` and `artist.getTopAlbums` from the Last.fm API
+  (`format=json`; the list is under `topartists.artist`,
+  `similarartists.artist`, `topalbums.album`; an error is
+  `{"error": code, "message": text}`). The `user.getTopArtists` request
+  and the `topartists` and `topalbums` keys follow Lidarr's Last.fm import
+  list (ImportLists/LastFm); the `artist.getSimilar` shape is from third
+  party examples, since last.fm itself could not be reached while writing
+  it, so check it against a real answer first (a list given as one object
+  and missing fields are handled). `discovery.py` is pure scoring and
+  matching; `DiscoveryMonitor` reuses the `/torrent` cog's
+  `_find_torrents` for the search (as the watchlist does) and adds with
+  `QBittorrentService.add_torrent` like the GameVault update downloads.
+  State is in `data/music_discovery_state.json`. Checked against a fake
+  Last.fm server only.
 - `modules/minecraft/minecraft_service.py` speaks the Minecraft Java Edition
   Server List Ping with asyncio streams (no library): handshake with
   next state 1, status request, then ping/pong for the latency (the

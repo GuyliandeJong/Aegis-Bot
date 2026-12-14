@@ -108,6 +108,8 @@ async def follow(name, hash_):
 print("\n== after an album downloads ==")
 TR.remember("h1", 222)
 SEEN["listed"] = 0; SEEN["refresh"] = 0
+# A machine that booted seconds ago: the first refresh must still happen.
+LF.time = types.SimpleNamespace(monotonic=lambda: 5.0)
 print("  appears after a while ->", asyncio.run(follow("Solar.Fields.-.Earthshine.2012.FLAC-GRP", "h1")), "| refreshes:", SEEN["refresh"])
 SEEN["listed"] = 0; SEEN["refresh"] = 0
 print("  never appears         ->", asyncio.run(follow("Some Other Band - Unheard (2020) [FLAC]", "h2")), "| refreshes:", SEEN["refresh"])

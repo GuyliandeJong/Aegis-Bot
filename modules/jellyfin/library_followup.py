@@ -28,7 +28,9 @@ REFRESH_AGAIN_AFTER = 3
 # about the same time.
 REFRESH_SPACING = 60
 
-_last_refresh = 0.0
+# No refresh yet. Not 0.0: time.monotonic() is the machine's uptime, so on a
+# machine up for less than REFRESH_SPACING the first refresh would be skipped.
+_last_refresh = float("-inf")
 _tasks: set[asyncio.Task] = set()
 
 

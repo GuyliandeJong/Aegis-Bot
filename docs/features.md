@@ -1191,6 +1191,21 @@ bot gave it ("matched as ..."). A field GameVault does not report is never
 a problem. The alert only says what to correct; nothing is changed in
 GameVault.
 
+**Library audit.** `/gamevault audit` (administrators; needs
+`PC_GAMES_DIR`) reads the library folders the GameVault indexes, `Windows`,
+`Linux` and `_updates` inside `PC_GAMES_DIR`, down to three levels, and
+reports what does not follow the naming convention
+(`<Title> (v1.2.3) (W_P) (2024).7z`) or is there twice: the same game at
+the same version in more than one file (also across folders), a lower
+version next to a higher one (the files `GAMEVAULT_REPACKAGE_DELETE_OLD`
+would remove), archives with no type tag, archives with no real version
+(none, or a placeholder such as `v1.0.0`), left-over `.partial` files (a
+pack that is running shows up here too) and empty folders. Only the
+archive types GameVault reads (`.7z`, `.zip`, `.tar`, `.rar`, `.iso`) are
+looked at; hidden entries, symlinks and other files are ignored. It only
+reads: nothing is renamed or removed, and a long list is attached as
+`library-audit.txt`.
+
 **Packing window.** `GAMEVAULT_REPACKAGE_WINDOW` (for example
 `02:00-04:00`, in the container's time zone, so set `TZ`; empty means any
 time) limits when packing starts by itself, whether from

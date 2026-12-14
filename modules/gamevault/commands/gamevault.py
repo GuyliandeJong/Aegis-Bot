@@ -34,7 +34,7 @@ from discord.ext import commands
 import time
 from pathlib import Path
 
-from modules.gamevault import repackage, repackage_monitor, tracking, update_engine, update_monitor
+from modules.gamevault import audit, repackage, repackage_monitor, tracking, update_engine, update_monitor
 from modules.gamevault.gamevault_service import GameVaultError, GameVaultService
 from modules.gamevault.update_view import UpdatesView, describe
 from modules.torrents import pc_library
@@ -153,6 +153,36 @@ def packing_report(found: list[dict], sizes: dict[str, int], window_line: str) -
 
     if len(out) == 2:
         out.append("Nothing in the PC folder needs packaging: every entry is in GameVault.")
+
+    return "\n".join(out).rstrip()
+
+
+def audit_report(result: dict, games_dir: str, files: int) -> str:
+    """What the library audit found, by kind, with paths relative to the games folder."""
+
+    def rel(path: str) -> str:
+        return os.path.relpath(path, games_dir)
+
+    groups = [
+        ("Same game at the same version more than once", [" = ".join(rel(p) for p in g) for g in result["duplicates"]]),
+        ("Lower version still there next to a higher one", [rel(p) for p in result["older"]]),
+        ("No type tag in the name (W_P, W_S, L_P ...)", [rel(p) for p in result["untagged"]]),
+        ("No real version in the name (none, or only a placeholder like v1.0.0)", [rel(p) for p in result["unversioned"]]),
+        ("Left-over .partial files (a pack in progress is listed too)", [rel(p) for p in result["partial"]]),
+        ("Empty folders", [rel(p) for p in result["empty"]]),
+    ]
+    out = [f"Library audit: {files} archives looked at. Nothing was changed.", ""]
+    found = False
+
+    for title, lines in groups:
+        if lines:
+            found = True
+            out.append(f"{title}: {len(lines)}")
+            out += [f"- {line}" for line in lines]
+            out.append("")
+
+    if not found:
+        out.append("Nothing to report: every archive has a type tag and a version, and none is there twice.")
 
     return "\n".join(out).rstrip()
 
@@ -923,6 +953,37 @@ class GameVaultCog(commands.Cog):
             return
 
         await interaction.followup.send(text, ephemeral=True, **extra)
+
+    @gamevault.command(
+        name="audit",
+        description="Look through the library folders for naming problems, duplicates and leftovers.",
+    )
+    @guarded
+    async def audit(self, interaction: discord.Interaction):
+        if not await self._admin_only(interaction):
+            return
+
+        games_dir = os.getenv("PC_GAMES_DIR", "").strip()
+
+        if not games_dir:
+            await interaction.response.send_message("PC_GAMES_DIR is not set (see the docs).", ephemeral=True)
+            return
+
+        await interaction.response.defer(ephemeral=True)
+
+        scanned = await asyncio.to_thread(audit.scan, games_dir)
+        text = audit_report(audit.audit(scanned), games_dir, len(scanned["files"]))
+
+        if len(text) > 1800:
+            head = text.splitlines()[0]
+            await interaction.followup.send(
+                f"{head}\nThe list is long, so it is attached.",
+                file=discord.File(io.BytesIO(text.encode("utf-8")), filename="library-audit.txt"),
+                ephemeral=True,
+            )
+            return
+
+        await interaction.followup.send(text, ephemeral=True)
 
     async def _finished(self) -> list[dict]:
         """Finished downloads in the PC category."""

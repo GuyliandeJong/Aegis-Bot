@@ -1,7 +1,7 @@
 """
-After a Movies or Series torrent completes: refresh the primary
-Jellyfin library, wait until the title shows up, and tell the person
-who asked for it.
+After a Movies, Series or Music torrent completes: refresh the primary
+Jellyfin library, wait until the title (for Music, the album) shows up,
+and tell the person who asked for it.
 """
 
 import asyncio
@@ -41,7 +41,7 @@ def start(notification_service, torrent: dict) -> None:
     """Begin the follow-up in the background; never blocks the monitor."""
     category = str(torrent.get("category") or "")
 
-    if not enabled() or category not in {"Movies", "Series"}:
+    if not enabled() or category not in {"Movies", "Series", "Music"}:
         return
 
     task = asyncio.create_task(follow_up(notification_service, torrent))
@@ -75,7 +75,8 @@ async def in_library(service: JellyfinService, category: str, release: dict) -> 
     matches = await service.find_matches(query, category)
     primary = next((m for m in matches if m.get("primary")), None)
 
-    if primary is None or category == "Movies":
+    # An album is there once it is listed; there are no episodes to check.
+    if primary is None or category in {"Movies", "Music"}:
         return primary
 
     if release["season"] is None or not primary.get("item_id"):
@@ -149,6 +150,9 @@ async def _subtitles(service, server_name, category, match, release) -> str | No
 def describe(release: dict) -> str:
     text = release["title"]
 
+    if release.get("music"):
+        return text
+
     if release["year"]:
         text += f" ({release['year']})"
 
@@ -163,7 +167,19 @@ def describe(release: dict) -> str:
 
 async def follow_up(notification_service, torrent: dict) -> None:
     category = str(torrent.get("category"))
-    release = parse(torrent.get("name"))
+
+    if category == "Music":
+        # An album's name is not a film or episode name: the whole torrent
+        # name is compared with the library's albums.
+        release = {
+            "title": str(torrent.get("name") or "").strip(),
+            "year": None,
+            "season": None,
+            "episode": None,
+            "music": True,
+        }
+    else:
+        release = parse(torrent.get("name"))
 
     if not release["title"]:
         return
@@ -193,10 +209,16 @@ async def follow_up(notification_service, torrent: dict) -> None:
                     primary.name,
                 )
 
-                description = (
-                    f"**{describe(release)}** is ready to watch on "
-                    f"**{primary.name}**."
-                )
+                if category == "Music":
+                    description = (
+                        f"**{match.get('title') or describe(release)}** is "
+                        f"ready to play on **{primary.name}**."
+                    )
+                else:
+                    description = (
+                        f"**{describe(release)}** is ready to watch on "
+                        f"**{primary.name}**."
+                    )
                 subtitles = await _subtitles(service, primary.name, category, match, release)
 
                 if subtitles:

@@ -1623,7 +1623,7 @@ class TorrentSearchMixin:
         A Jellyfin failure is non-fatal and never prevents Jackett
         from being searched.
         """
-        if category not in {"Movies", "Series"}:
+        if category not in {"Movies", "Series", "Music"}:
             return []
 
         service = JellyfinService()
@@ -2354,8 +2354,8 @@ class TorrentSearchMixin:
 
         # Check Jellyfin before creating or querying Jackett.
         #
-        # Only Movies and Series are checked. Music continues directly
-        # to the normal Jackett search.
+        # Movies, Series and Music are checked. A Music search only
+        # stops at an album when the text names the artist and the album.
         jellyfin_matches = []
         if not skip_jellyfin:
             jellyfin_matches = await self._check_jellyfin(

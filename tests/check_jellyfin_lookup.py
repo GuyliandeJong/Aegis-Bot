@@ -21,6 +21,7 @@ terms = []
 
 def script(method, url, kw):
     base = url.rsplit("/Items", 1)[0]
+    if kw["params"].get("IncludeItemTypes") == "MusicAlbum": return 200, {"Items": []}  # Music has no movies to find
     term = kw["params"]["SearchTerm"]; terms.append(term)
     if base == "http://friend:8096" and term == "boom": return 500, {}
     return 200, {"Items": [i for i in LIB[base] if term.lower().split()[0] in i["Name"].lower()]}

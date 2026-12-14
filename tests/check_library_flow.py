@@ -36,9 +36,9 @@ SEEN = {"refresh": 0, "searches": 0}
 
 async def items(request):
     SEEN["searches"] += 1
-    kind = request.query["IncludeItemTypes"]; term = request.query["SearchTerm"].lower()
+    kind = request.query["IncludeItemTypes"]; term = request.query.get("SearchTerm", "").lower()
     # The movie only appears after the third search, as if the scan took a while.
-    pool = LIBRARY[kind]
+    pool = LIBRARY.get(kind, [])
     if kind == "Movie" and SEEN["searches"] >= 3:
         pool = [{"Name": "The Dark Knight Rises", "ProductionYear": 2012, "Id": "dkr", "Type": "Movie"}]
     return web.json_response({"Items": [i for i in pool if term in i["Name"].lower()]})

@@ -58,8 +58,15 @@ permission.
 
 ## Torrent search and Jellyfin
 
-For the Movies and Series categories, `/torrent search` asks every
-configured Jellyfin server before searching for torrents.
+For the Movies, Series and Music categories, `/torrent search` asks every
+configured Jellyfin server before searching for torrents. For Music the
+servers' albums are compared, not their names: the text must hold the
+artist and the album ("Solar Fields Movements"), so an artist alone, or
+an album name alone, goes straight to the torrent search. A year, a bit
+rate or a format word such as FLAC around the names does not count
+against the match, but another album's name does: "Weezer Pinkerton" is
+not the album "Weezer". The hit shows as "Solar Fields — Movements
+(2005)" with the same Search for torrent button.
 
 ```text
 /torrent search <title>
@@ -644,13 +651,15 @@ Filesystem and temperature alerts for the same component are at least
 not alert on every crossing. A component becoming critical is always
 reported immediately.
 
-When a Movies or Series torrent completes, the bot asks the primary
+When a Movies, Series or Music torrent completes, the bot asks the primary
 Jellyfin server to scan its library, then looks for the title every
 90 seconds for up to 15 minutes. When it is there (for a series: the
-episode, or for a season pack any episode of that season), the
+episode, or for a season pack any episode of that season; for Music:
+an album whose artist and name are both in the torrent's name), the
 requester is mentioned with "Now in Jellyfin". Title, year, season and
 episode are read from the release name. If nothing turns up, nothing
-is posted; that usually means the category saves outside the library.
+is posted; that usually means the category saves outside the library,
+which for Music is qBittorrent's save path for the Music category.
 `JELLYFIN_REFRESH_ON_COMPLETE=false` turns this off.
 
 Torrent notifications (completed, stalled, error) mention the person

@@ -14,6 +14,7 @@ from urllib.parse import quote, unquote, urlencode
 
 import aiohttp
 
+from modules.jellyfin import music_library
 from utils.logger import logger
 
 
@@ -173,6 +174,9 @@ class JellyfinService:
         if normalized == "series":
             return "Series"
 
+        if normalized == "music":
+            return "MusicAlbum"
+
         return None
 
     async def _search_server(
@@ -269,8 +273,8 @@ class JellyfinService:
         """
         item_type = self._item_type_for_category(category)
 
-        # Jellyfin availability checks are currently only relevant for
-        # Movies and Series.
+        # Jellyfin availability checks cover Movies, Series and the
+        # albums of a Music library.
         if item_type is None:
             return []
 
@@ -304,6 +308,9 @@ class JellyfinService:
         item_type: str,
     ) -> dict | None:
         """Return the first matching library item on one server."""
+        if item_type == "MusicAlbum":
+            return await self._album_on_server(server, query)
+
         query_year = self._extract_year(query)
 
         # Jellyfin searches titles only, so a year typed after the
@@ -351,6 +358,39 @@ class JellyfinService:
                 "media_source_id": self.media_source_id(item),
                 "subtitles": self.subtitle_info(item),
                 "quality": self.video_quality(item),
+            }
+
+        return None
+
+    async def _album_on_server(
+        self,
+        server: JellyfinServer,
+        text: str,
+    ) -> dict | None:
+        """
+        The album on one server that `text` names, with its artist.
+
+        Jellyfin's search term only finds a name inside a name, so every
+        album is listed and compared here (see music_library).
+        """
+        albums = await self.list_library(server.name, "MusicAlbum")
+
+        for album in albums:
+            if not music_library.matches(text, album):
+                continue
+
+            return {
+                "server": server.name,
+                "primary": server.primary,
+                "url": server.url,
+                "title": music_library.label(album),
+                "year": album.get("ProductionYear"),
+                "type": "MusicAlbum",
+                "item_id": str(album.get("Id") or "").strip(),
+                "path": str(album.get("Path") or "").strip(),
+                "media_source_id": "",
+                "subtitles": None,
+                "quality": None,
             }
 
         return None

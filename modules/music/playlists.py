@@ -1,0 +1,120 @@
+"""Choosing the tracks of the daily mixes. No network: the monitor feeds it."""
+
+import random
+
+from modules.torrents.music_release import normalise
+
+# The playlists the bot keeps. It only ever changes the tracks of these;
+# the names are what you see in Jellyfin and in apps such as Symfonium.
+NAMES = {
+    "favourites": "Daily Mix - Your Artists",
+    "similar": "Daily Mix - Similar",
+    "rediscover": "Daily Mix - Rediscover",
+}
+
+# A mix with fewer tracks than this is not written; yesterday's stays.
+MINIMUM = 5
+
+# Most tracks of one artist in one mix.
+PER_ARTIST = 3
+
+
+class Library:
+    """The artists of a music library, found by MusicBrainz id or by name."""
+
+    def __init__(self, artists: list[dict]):
+        self.by_mbid: dict[str, dict] = {}
+        self.by_name: dict[str, dict] = {}
+
+        for artist in artists:
+            name = normalise(artist.get("Name") or "")
+            ids = artist.get("ProviderIds") if isinstance(artist.get("ProviderIds"), dict) else {}
+            mbid = str(ids.get("MusicBrainzArtist") or ids.get("MusicBrainzAlbumArtist") or "").lower()
+
+            if mbid:
+                self.by_mbid.setdefault(mbid, artist)
+
+            if name:
+                self.by_name.setdefault(name, artist)
+
+    def find(self, name: str, mbid: str = "") -> dict | None:
+        """The library's artist for a ListenBrainz one; the id is trusted over the name."""
+        return self.by_mbid.get(str(mbid or "").lower()) or self.by_name.get(normalise(name))
+
+
+def owned(wanted: list[dict], library: Library) -> list[dict]:
+    """
+    The library's artists for `wanted` ({"name", "mbid"}), in the same
+    order, each once. Artists the library does not have are left out.
+    """
+    found, seen = [], set()
+
+    for entry in wanted:
+        artist = library.find(entry.get("name") or "", entry.get("mbid") or "")
+
+        if artist is not None and artist.get("Id") not in seen:
+            seen.add(artist["Id"])
+            found.append(artist)
+
+    return found
+
+
+def interleave(pools: list[list[dict]], size: int, per_artist: int = PER_ARTIST, rng: random.Random | None = None) -> list[dict]:
+    """
+    One track from each artist in turn (no artist more than `per_artist`
+    times), a track only once, up to `size`, with the order shuffled a
+    little so the first artist is not always first.
+    """
+    rng = rng or random.Random()
+    queues = [list(pool)[:per_artist] for pool in pools]
+    chosen, seen = [], set()
+
+    while len(chosen) < size and any(queues):
+        for queue in queues:
+            while queue:
+                track = queue.pop(0)
+
+                if track.get("Id") and track["Id"] not in seen:
+                    seen.add(track["Id"])
+                    chosen.append(track)
+                    break
+
+            if len(chosen) >= size:
+                break
+
+    # Keep the rounds together but not their order: the first round is the
+    # one with the most artists, so it is shuffled as a block.
+    block = max(1, len(pools))
+    rounds = [chosen[i:i + block] for i in range(0, len(chosen), block)]
+
+    for part in rounds:
+        rng.shuffle(part)
+
+    return [track for part in rounds for track in part]
+
+
+def seeds(recent: list[dict], limit: int = 15) -> list[dict]:
+    """Your most played artists of the latest listens."""
+    return [a for a in recent if a.get("name")][:limit]
+
+
+def similar_wanted(similar: dict[str, list[dict]], weights: dict[str, float], skip: set[str]) -> list[dict]:
+    """
+    The artists similar to the seeds, best first: how alike (0 to 1) times
+    how much the seed is played. Seeds themselves (`skip`, normalised
+    names) are left out.
+    """
+    scored: dict[str, dict] = {}
+
+    for seed, rows in similar.items():
+        for row in rows:
+            key = normalise(row["name"])
+
+            if key in skip:
+                continue
+
+            value = float(row.get("match") or 0) * float(weights.get(seed, 1.0))
+            entry = scored.setdefault(key, {"name": row["name"], "mbid": row.get("mbid") or "", "score": 0.0})
+            entry["score"] += value
+
+    return sorted(scored.values(), key=lambda e: -e["score"])

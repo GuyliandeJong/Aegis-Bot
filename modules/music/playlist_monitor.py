@@ -1,0 +1,268 @@
+"""Every night, rebuild a few daily mixes in Jellyfin from your ListenBrainz listening."""
+
+import json
+import os
+import random
+import time
+from datetime import datetime
+
+from config.paths import DATA_DIR
+from core.base_monitor import BaseMonitor
+from modules.jellyfin.jellyfin_service import JellyfinDownloadError, JellyfinService
+from modules.music import playlists
+from modules.music.listenbrainz_service import ListenBrainzError, ListenBrainzService
+from utils.logger import logger
+
+
+def _int(name: str, default: int, low: int, high: int) -> int:
+    try:
+        return min(high, max(low, int(os.getenv(name, str(default)).strip())))
+    except ValueError:
+        return default
+
+
+class PlaylistMonitor(BaseMonitor):
+    """
+    Keeps three playlists in the primary Jellyfin library, owned by
+    JELLYFIN_1_USER, and replaces their tracks once a night. Only tracks
+    you own are used.
+
+        Daily Mix - Your Artists   the artists in your latest listens
+        Daily Mix - Similar        artists like them that you own
+        Daily Mix - Rediscover     artists you played most over the years
+                                   but not lately
+
+    The playlists are created once and then refilled, so a playlist
+    pinned in an app stays pinned. Nothing else in Jellyfin is touched.
+
+    .env:
+        LISTENBRAINZ_USER, LISTENBRAINZ_TOKEN   where the listening is read
+        JELLYFIN_1_URL, _API_KEY, _USER         the library and who owns the playlists
+        MUSIC_PLAYLISTS         true or false (default false)
+        MUSIC_PLAYLISTS_HOUR    hour of the night to run, 0 to 23 (default 4)
+        MUSIC_PLAYLISTS_SIZE    tracks per mix, 10 to 100 (default 30)
+    """
+
+    STATE_FILE = DATA_DIR / "music_playlists_state.json"
+
+    INTERVAL = 900
+    TIMEOUT = 1800
+
+    # Artists looked at per mix, and the listens read.
+    SEEDS = 15
+    SIMILAR_SEEDS = 5
+    LISTENS = 200
+
+    # How long to wait after a run that could not finish.
+    RETRY = 3600
+
+    def __init__(self, notification_service=None):
+        self.notification_service = notification_service
+        self.state = {"day": "", "next": 0, "ids": {}, "last": {}}
+        self.load_state()
+
+    def load_state(self):
+        try:
+            if self.STATE_FILE.exists():
+                data = json.loads(self.STATE_FILE.read_text())
+
+                if isinstance(data, dict):
+                    self.state.update(data)
+        except Exception as ex:
+            logger.error("[MusicPlaylists] Failed to load state: %s", ex)
+
+    def save_state(self):
+        try:
+            self.STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+            temporary = self.STATE_FILE.with_suffix(".tmp")
+            temporary.write_text(json.dumps(self.state, indent=4))
+            temporary.replace(self.STATE_FILE)
+        except Exception as ex:
+            logger.error("[MusicPlaylists] Failed to save state: %s", ex)
+
+    @staticmethod
+    def enabled() -> bool:
+        return os.getenv("MUSIC_PLAYLISTS", "false").strip().lower() in {"1", "true", "yes", "on"}
+
+    @staticmethod
+    def _now() -> datetime:
+        return datetime.now()
+
+    async def check(self):
+        # `/music mixes` keeps its own copy of the state.
+        self.load_state()
+
+        if not self.enabled() or not ListenBrainzService().configured:
+            return
+
+        now = self._now()
+
+        if self.state.get("day") == now.date().isoformat():
+            return
+
+        if now.hour < _int("MUSIC_PLAYLISTS_HOUR", 4, 0, 23):
+            return
+
+        if time.time() < float(self.state.get("next") or 0):
+            return
+
+        await self.run()
+
+    async def run(self) -> dict:
+        """
+        Rebuild the mixes now. Returns {"note": why nothing was done or "",
+        "mixes": {key: {"name", "tracks", "artists", "note"}}}.
+        """
+        self.load_state()
+        outcome = {"note": "", "mixes": {}}
+        service = JellyfinService()
+
+        try:
+            await self._build(service, outcome)
+        except (ListenBrainzError, JellyfinDownloadError) as ex:
+            outcome["note"] = str(ex)
+            logger.warning("[MusicPlaylists] %s", ex)
+            self.state["next"] = time.time() + self.RETRY
+        except Exception as ex:
+            outcome["note"] = f"Something went wrong ({type(ex).__name__})."
+            logger.exception("[MusicPlaylists] The run failed: %s", ex)
+            self.state["next"] = time.time() + self.RETRY
+        finally:
+            await service.close()
+
+        # A night with a playlist that could not be written is tried again
+        # in an hour, not tomorrow.
+        if outcome["note"] or any(mix.get("failed") for mix in outcome["mixes"].values()):
+            self.state["next"] = time.time() + self.RETRY
+        else:
+            self.state["day"] = self._now().date().isoformat()
+            self.state["next"] = 0
+
+        self.state["last"] = outcome["mixes"]
+        self.save_state()
+
+        return outcome
+
+    async def _build(self, service: JellyfinService, outcome: dict) -> None:
+        primary = service.primary_server()
+
+        if primary is None:
+            outcome["note"] = "Jellyfin is not set up (JELLYFIN_1_URL and JELLYFIN_1_API_KEY)."
+            return
+
+        if not primary.user:
+            outcome["note"] = "JELLYFIN_1_USER is not set: the playlists belong to that Jellyfin user."
+            return
+
+        user_id = await service.find_user_id(primary.name, primary.user)
+
+        if not user_id:
+            outcome["note"] = f"{primary.name} has no user called {primary.user}."
+            return
+
+        library = playlists.Library(await service.list_artists(primary.name))
+
+        if not library.by_name:
+            outcome["note"] = f"{primary.name} lists no music artists."
+            return
+
+        lb = ListenBrainzService()
+        recent = await lb.recent_artists(self.LISTENS)
+        mine = playlists.seeds(recent, self.SEEDS)
+
+        if not mine:
+            outcome["note"] = "ListenBrainz has no listens to build the mixes from yet."
+            return
+
+        known = {playlists.normalise(a["name"]) for a in mine}
+        wanted = {
+            "favourites": mine,
+            "similar": await self._similar(lb, mine, known),
+            "rediscover": await self._rediscover(lb, known),
+        }
+        size = _int("MUSIC_PLAYLISTS_SIZE", 30, 10, 100)
+
+        for key, name in playlists.NAMES.items():
+            artists = playlists.owned(wanted[key], library)
+            mix = {"name": name, "tracks": 0, "artists": [], "note": ""}
+            outcome["mixes"][key] = mix
+
+            if not artists:
+                mix["note"] = "none of the artists is in the library"
+                continue
+
+            pools, used = [], []
+
+            for artist in artists[: self.SEEDS]:
+                tracks = await service.artist_tracks(primary.name, artist["Id"], user_id, playlists.PER_ARTIST)
+
+                if tracks:
+                    pools.append(tracks)
+                    used.append(str(artist.get("Name") or ""))
+
+            chosen = playlists.interleave(pools, size)
+            mix["tracks"] = len(chosen)
+            mix["artists"] = used[:5]
+
+            if len(chosen) < playlists.MINIMUM:
+                mix["note"] = f"only {len(chosen)} tracks found; the playlist was left as it was"
+                continue
+
+            try:
+                mix["note"] = await self._write(service, primary.name, user_id, key, name, [t["Id"] for t in chosen])
+            except JellyfinDownloadError as ex:
+                mix["note"] = str(ex)
+                mix["failed"] = True
+
+    async def _similar(self, lb: ListenBrainzService, mine: list[dict], known: set[str]) -> list[dict]:
+        seeds = [a for a in mine if a.get("mbid")][: self.SIMILAR_SEEDS]
+        rows = {}
+
+        for seed in seeds:
+            try:
+                rows[seed["name"]] = await lb.similar(seed["mbid"], 25)
+            except ListenBrainzError as ex:
+                logger.warning("[MusicPlaylists] %s", ex)
+
+        weights = {s["name"]: float(s["plays"]) for s in seeds}
+
+        return playlists.similar_wanted(rows, weights, known)
+
+    async def _rediscover(self, lb: ListenBrainzService, known: set[str]) -> list[dict]:
+        try:
+            years = await lb.top_artists("all_time", 100)
+        except ListenBrainzError as ex:
+            logger.warning("[MusicPlaylists] %s", ex)
+            return []
+
+        old = [a for a in years if playlists.normalise(a["name"]) not in known]
+        random.shuffle(old)
+
+        return old
+
+    async def _write(self, service, server: str, user_id: str, key: str, name: str, ids: list[str]) -> str:
+        """Fill the playlist, creating it the first time. Returns what was done; raises when it could not be."""
+        playlist_id = str(self.state["ids"].get(key) or "")
+        entries = await service.playlist_entries(server, user_id, playlist_id) if playlist_id else None
+
+        # The id is gone (or was never stored): look for the playlist by its
+        # name before making another one.
+        if entries is None:
+            playlist_id = await service.find_playlist(server, user_id, name) or ""
+            entries = await service.playlist_entries(server, user_id, playlist_id) if playlist_id else None
+
+        if entries is None:
+            created = await service.create_playlist(server, user_id, name, ids)
+
+            if not created:
+                raise JellyfinDownloadError("the playlist could not be created")
+
+            self.state["ids"][key] = created
+            return "created"
+
+        self.state["ids"][key] = playlist_id
+
+        if not await service.replace_playlist(server, user_id, playlist_id, ids, entries):
+            raise JellyfinDownloadError("the playlist could not be updated")
+
+        return "updated"

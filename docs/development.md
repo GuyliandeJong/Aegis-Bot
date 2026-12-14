@@ -304,6 +304,18 @@ there when it gets such a check.
   `QBittorrentService.add_torrent` like the GameVault update downloads.
   State is in `data/music_discovery_state.json`. Checked against a fake
   ListenBrainz server only.
+  `PlaylistMonitor` (`modules/music/playlist_monitor.py`, the pure choosing
+  in `playlists.py`) keeps three Jellyfin playlists. The Jellyfin calls
+  (`list_artists`, `artist_tracks`, `find_playlist`, `playlist_entries`,
+  `create_playlist`, `replace_playlist` in `jellyfin_service.py`) follow the
+  Jellyfin server source (`PlaylistsController`, `DtoService`): creating
+  sends `Name`, `Ids`, `UserId` and `MediaType` in the body, because an API
+  key has no user to fall back on; entries are removed by `PlaylistItemId`,
+  not by item id; `GET /Playlists/{id}` needs a user claim an API key does
+  not have, so a playlist's existence is checked with its `/Items` and a
+  `userId`. The latest listens come from `/1/user/<u>/listens`. State is in
+  `data/music_playlists_state.json`. Checked against a fake ListenBrainz and
+  Jellyfin only.
 - `modules/minecraft/minecraft_service.py` speaks the Minecraft Java Edition
   Server List Ping with asyncio streams (no library): handshake with
   next state 1, status request, then ping/pong for the latency (the

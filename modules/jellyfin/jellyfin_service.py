@@ -394,6 +394,162 @@ class JellyfinService:
         return None
 
     # ------------------------------------------------------------
+    # Music: artists, tracks and playlists
+    # ------------------------------------------------------------
+
+    async def list_artists(self, server_name: str) -> list[dict]:
+        """Every artist of the music library, with their MusicBrainz id when tagged."""
+        return await self._get_items(
+            server_name,
+            "/Artists",
+            {
+                "Fields": "ProviderIds",
+                "EnableImages": "false",
+                "EnableUserData": "false",
+            },
+            timeout=180,
+        )
+
+    async def artist_tracks(
+        self,
+        server_name: str,
+        artist_id: str,
+        user_id: str,
+        limit: int,
+    ) -> list[dict]:
+        """Up to `limit` random tracks with this artist on them."""
+        return await self._get_items(
+            server_name,
+            "/Items",
+            {
+                "ArtistIds": artist_id,
+                "IncludeItemTypes": "Audio",
+                "Recursive": "true",
+                "SortBy": "Random",
+                "Limit": str(limit),
+                "UserId": user_id,
+                "EnableImages": "false",
+                "EnableUserData": "false",
+            },
+        )
+
+    async def find_playlist(self, server_name: str, user_id: str, name: str) -> str | None:
+        """The id of the user's playlist with exactly this name, if there is one."""
+        playlists = await self._get_items(
+            server_name,
+            "/Items",
+            {
+                "IncludeItemTypes": "Playlist",
+                "Recursive": "true",
+                "UserId": user_id,
+                "EnableImages": "false",
+                "EnableUserData": "false",
+            },
+        )
+
+        for playlist in playlists:
+            if str(playlist.get("Name") or "") == name and playlist.get("Id"):
+                return str(playlist["Id"])
+
+        return None
+
+    async def playlist_entries(
+        self,
+        server_name: str,
+        user_id: str,
+        playlist_id: str,
+    ) -> list[str] | None:
+        """
+        The entry ids (not the item ids) of a playlist, in order; None
+        when the playlist is not there any more.
+        """
+        status, data = await self._request_json(
+            server_name,
+            "GET",
+            f"/Playlists/{quote(playlist_id, safe='')}/Items?"
+            + urlencode({"userId": user_id, "enableImages": "false", "enableUserData": "false"}),
+            timeout=60,
+        )
+
+        if status == 404:
+            return None
+
+        if status != 200 or not isinstance(data, dict):
+            raise JellyfinDownloadError("The playlist could not be read.")
+
+        return [
+            str(item["PlaylistItemId"])
+            for item in data.get("Items") or []
+            if isinstance(item, dict) and item.get("PlaylistItemId")
+        ]
+
+    async def create_playlist(
+        self,
+        server_name: str,
+        user_id: str,
+        name: str,
+        ids: list[str],
+    ) -> str | None:
+        """Create a music playlist owned by the user; its id, or None."""
+        status, data = await self._request_json(
+            server_name,
+            "POST",
+            "/Playlists",
+            timeout=60,
+            payload={
+                "Name": name,
+                "Ids": ids,
+                "UserId": user_id,
+                "MediaType": "Audio",
+            },
+        )
+
+        if status != 200 or not isinstance(data, dict) or not data.get("Id"):
+            return None
+
+        return str(data["Id"])
+
+    async def replace_playlist(
+        self,
+        server_name: str,
+        user_id: str,
+        playlist_id: str,
+        ids: list[str],
+        old_entries: list[str],
+    ) -> bool:
+        """
+        Put new tracks in a playlist and take the old entries out. The new
+        tracks go in first, so a failed call leaves the old list intact.
+        """
+        quoted = quote(playlist_id, safe="")
+
+        for start in range(0, len(ids), 50):
+            status, _ = await self._request_json(
+                server_name,
+                "POST",
+                f"/Playlists/{quoted}/Items?"
+                + urlencode({"ids": ",".join(ids[start:start + 50]), "userId": user_id}),
+                timeout=60,
+            )
+
+            if status not in {200, 204}:
+                return False
+
+        for start in range(0, len(old_entries), 50):
+            status, _ = await self._request_json(
+                server_name,
+                "DELETE",
+                f"/Playlists/{quoted}/Items?"
+                + urlencode({"entryIds": ",".join(old_entries[start:start + 50])}),
+                timeout=60,
+            )
+
+            if status not in {200, 204}:
+                return False
+
+        return True
+
+    # ------------------------------------------------------------
     # Downloading from another Jellyfin server
     #
     # The first configured server (JELLYFIN_1_*) is the primary

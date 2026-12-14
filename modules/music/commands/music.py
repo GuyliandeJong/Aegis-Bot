@@ -11,6 +11,7 @@ from core.notification_service import NotificationService
 from modules.music import discovery
 from modules.music.discovery_monitor import DiscoveryMonitor, GIB, _int
 from modules.music.listenbrainz_service import ListenBrainzService
+from modules.music.playlist_monitor import PlaylistMonitor
 from modules.torrents.torrent.approval import is_admin
 from utils.formatting import format_bytes
 from utils.logger import logger
@@ -60,6 +61,29 @@ def picks_text(picked: list[dict], now: float, mode: str, albums: int, size: int
         )
 
     return "\n".join(lines)
+
+
+def mixes_text(outcome: dict) -> str:
+    """What a run of the daily mixes did, one line per playlist."""
+    mixes = outcome.get("mixes") or {}
+
+    if outcome.get("note") and not mixes:
+        return outcome["note"]
+
+    lines = []
+
+    for mix in mixes.values():
+        line = f"**{discord.utils.escape_markdown(mix['name'])}**: {mix['tracks']} tracks, {mix['note']}"
+
+        if mix.get("artists"):
+            line += " (" + ", ".join(discord.utils.escape_markdown(a) for a in mix["artists"]) + ")"
+
+        lines.append(line)
+
+    if outcome.get("note"):
+        lines.append(outcome["note"])
+
+    return "\n".join(lines) or "Nothing was done."
 
 
 class MusicCog(commands.Cog):
@@ -115,6 +139,26 @@ class MusicCog(commands.Cog):
         lines = [f"{verb} {len(picks)} album{'s' if len(picks) != 1 else ''}; the details are in the alert channel."]
         lines += [f"- {discord.utils.escape_markdown(p['artist'])} — {discord.utils.escape_markdown(p['album'])}" for p in picks]
         await interaction.followup.send("\n".join(lines), ephemeral=True)
+
+    @music.command(name="mixes", description="Rebuild the daily mixes in Jellyfin now (administrators).")
+    @guarded
+    async def mixes(self, interaction: discord.Interaction):
+        if not is_admin(interaction.user):
+            await interaction.response.send_message("Only administrators can do that.", ephemeral=True)
+            return
+
+        if not ListenBrainzService().configured:
+            await interaction.response.send_message("ListenBrainz is not set up: LISTENBRAINZ_USER and LISTENBRAINZ_TOKEN.", ephemeral=True)
+            return
+
+        monitor = PlaylistMonitor(NotificationService(self.bot))
+
+        if not monitor.enabled():
+            await interaction.response.send_message("The daily mixes are off. MUSIC_PLAYLISTS=true turns them on.", ephemeral=True)
+            return
+
+        await interaction.response.defer(ephemeral=True)
+        await interaction.followup.send(mixes_text(await monitor.run()), ephemeral=True)
 
 
 async def setup(bot: commands.Bot):

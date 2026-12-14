@@ -473,6 +473,49 @@ artist id for cannot be a seed, and the dataset name for similar artists
 is ListenBrainz's own: if every run ends with "No new artists", set
 `LISTENBRAINZ_SIMILAR_ALGORITHM`.
 
+### Daily mixes in Jellyfin
+
+Needs the `music` module (`LISTENBRAINZ_USER`, `LISTENBRAINZ_TOKEN`), the
+`jellyfin` module and `JELLYFIN_1_USER`, the Jellyfin user the playlists
+belong to. Once a night (`MUSIC_PLAYLISTS_HOUR`, default 4, in the
+container's time) the bot refills three playlists in the music library of
+Jellyfin server 1:
+
+- **Daily Mix - Your Artists:** your most played artists of the latest 200
+  listens on ListenBrainz that you own.
+- **Daily Mix - Similar:** artists similar to your top five (ListenBrainz
+  Labs, as in the discovery) that you own, best match first.
+- **Daily Mix - Rediscover:** artists you played most over the years but
+  not lately, in a different order each night.
+
+Tracks come only from the library: an artist is found by its MusicBrainz id
+when Jellyfin has one, otherwise by its name (case, accents and punctuation
+ignored). Each artist adds up to three random tracks, one artist after the
+other, up to `MUSIC_PLAYLISTS_SIZE` tracks (default 30, 10 to 100). A mix
+with fewer than five tracks is left as it was.
+
+The playlists are created the first time and refilled after, so a playlist
+pinned in Symfonium or Feishin stays. The new tracks are added before the old
+ones are removed. If the stored playlist is gone, the bot looks for the
+user's playlist with that name before it makes another. It changes nothing
+but these three playlists, and a playlist of someone else with the same name
+is never touched. Nothing is posted when a night goes well; a night that
+fails (ListenBrainz or Jellyfin does not answer, a playlist cannot be
+written) is tried again in an hour. `/music mixes` (administrators) rebuilds
+them now and lists what each got.
+
+```text
+MUSIC_PLAYLISTS=false          # true turns the nightly run on
+MUSIC_PLAYLISTS_HOUR=4
+MUSIC_PLAYLISTS_SIZE=30
+```
+
+The mixes need listening on ListenBrainz and music you own: artists you
+only stream (Tidal) are not in the library and cannot be in a mix, so the
+mixes grow as the library does. A new account has listens at once; the
+statistics the "Rediscover" mix uses exist once ListenBrainz has calculated
+them (it requests them once a day), and until then that mix is skipped.
+
 ### Watchlist
 
 When `/torrent search` finds nothing, or only cam releases, the message

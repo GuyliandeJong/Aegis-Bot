@@ -147,6 +147,32 @@ class ListenBrainzService:
 
         return found[:limit]
 
+    async def recent_artists(self, listens: int = 200) -> list[dict]:
+        """
+        The artists of your latest listens, as [{"name", "plays", "mbid"}]
+        with the most played first. Unlike the statistics this works at
+        once for a new account; "mbid" is "" for an artist ListenBrainz
+        could not match.
+        """
+        data = await self._get(f"{self.API}/user/{self.user}/listens", count=max(1, min(listens, 1000)))
+        payload = data.get("payload") if isinstance(data, dict) else None
+        counts: dict[str, dict] = {}
+
+        for listen in items((payload or {}).get("listens")):
+            meta = listen.get("track_metadata") if isinstance(listen.get("track_metadata"), dict) else {}
+            name = str(meta.get("artist_name") or "").strip()
+
+            if not name:
+                continue
+
+            mapping = meta.get("mbid_mapping") if isinstance(meta.get("mbid_mapping"), dict) else {}
+            ids = mapping.get("artist_mbids") if isinstance(mapping.get("artist_mbids"), list) else []
+            entry = counts.setdefault(name.casefold(), {"name": name, "plays": 0, "mbid": ""})
+            entry["plays"] += 1
+            entry["mbid"] = entry["mbid"] or (str(ids[0]) if ids else "")
+
+        return sorted(counts.values(), key=lambda a: -a["plays"])
+
     async def similar(self, mbid: str, limit: int = 25) -> list[dict]:
         """[{"name", "mbid", "match"}] (match 0 to 1, by the best score), the most similar first."""
         data = await self._get(f"{self.LABS}/similar-artists/json", artist_mbids=mbid, algorithm=self.algorithm)

@@ -1,0 +1,270 @@
+"""Daily mixes in Jellyfin from ListenBrainz listening: reading the latest listens, matching artists by id or name, one track per artist in turn, creating each playlist once and refilling it after, finding a playlist whose id was lost, a deleted playlist, too few tracks, every way the setup can be incomplete, the nightly schedule and the /music mixes command."""
+import asyncio
+import json
+import logging
+import os
+import random
+import sys
+import time
+import types
+from datetime import datetime
+
+from aiohttp import web
+
+logging.basicConfig(level=logging.CRITICAL, format="%(levelname)s %(name)s: %(message)s")
+m = types.ModuleType("utils.logger"); m.logger = logging.getLogger("aegis"); sys.modules["utils.logger"] = m
+c = types.ModuleType("config.settings"); c.settings = types.SimpleNamespace(ALERT_CHANNEL_ID=10, DISCORD_USER_ID="42"); sys.modules["config.settings"] = c
+for name in [k for k in os.environ if k.startswith(("LISTENBRAINZ_", "MUSIC_", "JELLYFIN_"))]:
+    del os.environ[name]  # the container's real .env must not change the defaults
+PORT = 18191
+os.environ.update(
+    LISTENBRAINZ_TOKEN="secretkey123", LISTENBRAINZ_USER="listener",
+    JELLYFIN_1_URL=f"http://127.0.0.1:{PORT}/jf", JELLYFIN_1_API_KEY="jk", JELLYFIN_1_NAME="Home", JELLYFIN_1_USER="Guylian",
+    MUSIC_PLAYLISTS="true", MUSIC_PLAYLISTS_SIZE="10",
+)
+
+from modules.jellyfin.jellyfin_service import JellyfinService
+from modules.music import playlist_monitor as PM, playlists as P
+from modules.music.listenbrainz_service import ListenBrainzService
+import modules.music.commands.music as MC
+import isolate  # state files go to a temporary folder
+
+PM.PlaylistMonitor.STATE_FILE = isolate.DATA / "playlists.json"
+ListenBrainzService.PAUSE = 0
+ListenBrainzService.API = f"http://127.0.0.1:{PORT}/1"
+ListenBrainzService.LABS = f"http://127.0.0.1:{PORT}/labs"
+
+MODE = {"few": False, "lb_fail": False, "create_fail": False}
+PLAYLISTS = {}     # id -> {"name", "owner", "entries": [(entry id, item id)]}
+LOG = []
+COUNTER = [0]
+
+
+def listen(artist, mbid=None):
+    meta = {"artist_name": artist, "track_name": "x"}
+    if mbid: meta["mbid_mapping"] = {"artist_mbids": [mbid]}
+    return {"track_metadata": meta}
+
+
+LISTENS = [listen("Solar Fields", "sf")] * 5 + [listen("Tycho", "ty")] * 3 + [listen("Nobody Owns", "no")] * 4 + [listen("Boards of Canada", "boc")] * 2 + [listen("No Id Band")]
+ARTISTS = [
+    {"Name": "Solar Fields", "Id": "A1", "ProviderIds": {"MusicBrainzArtist": "sf"}},
+    {"Name": "Tycho", "Id": "A2", "ProviderIds": {"MusicBrainzArtist": "ty"}},
+    {"Name": "Carbon Based Lifeforms", "Id": "A3", "ProviderIds": {}},
+    {"Name": "Aphex Twin", "Id": "A4"},
+    {"Name": "Hammock", "Id": "A5", "ProviderIds": {"MusicBrainzArtist": "ham"}},
+    {"Name": "Boards Of Canada", "Id": "A6", "ProviderIds": {"MusicBrainzArtist": "boc"}},
+]
+SIMILAR = {
+    "sf": [{"name": "Carbon Based Lifeforms", "artist_mbid": "cbl", "score": 100}, {"name": "Tycho", "artist_mbid": "ty", "score": 80}, {"name": "Hammock", "artist_mbid": "ham", "score": 50}],
+    "ty": [{"name": "Hammock", "artist_mbid": "ham", "score": 90}, {"name": "Solar Fields", "artist_mbid": "sf", "score": 60}],
+    "boc": [{"name": "Unowned Band", "artist_mbid": "ub", "score": 70}],
+    "no": [],
+}
+ALL_TIME = [{"artist_name": "Solar Fields", "artist_mbid": "sf", "listen_count": 90}, {"artist_name": "Carbon Based Lifeforms", "artist_mbid": "cbl", "listen_count": 60}, {"artist_name": "Aphex Twin", "listen_count": 40}, {"artist_name": "Tycho", "artist_mbid": "ty", "listen_count": 30}]
+
+
+async def listens(request):
+    LOG.append(("listens", request.match_info["user"], request.query.get("count"), request.headers.get("Authorization")))
+    if MODE["lb_fail"]: return web.Response(status=500)
+    items = LISTENS if request.match_info["user"] == "listener" else []
+    return web.json_response({"payload": {"listens": items}})
+
+
+async def stats(request):
+    return web.json_response({"payload": {"artists": ALL_TIME}})
+
+
+async def similar(request):
+    return web.json_response(SIMILAR.get(request.query["artist_mbids"], []))
+
+
+async def users(request):
+    return web.json_response([{"Name": "Guylian", "Id": "u1"}, {"Name": "Other", "Id": "u2"}])
+
+
+async def artists(request):
+    return web.json_response({"Items": ARTISTS})
+
+
+async def items(request):
+    q = request.query
+    if q.get("IncludeItemTypes") == "Playlist":
+        return web.json_response({"Items": [{"Id": pid, "Name": p["name"]} for pid, p in PLAYLISTS.items() if p["owner"] == q.get("UserId")]})
+    LOG.append(("tracks", q["ArtistIds"], q["Limit"], q["UserId"]))
+    count = 1 if MODE["few"] else int(q["Limit"])
+    return web.json_response({"Items": [{"Id": f"{q['ArtistIds']}-t{n}", "Name": f"Track {n}"} for n in range(1, count + 1)]})
+
+
+def entry(item):
+    COUNTER[0] += 1
+    return (f"e{COUNTER[0]}", item)
+
+
+async def create(request):
+    body = await request.json()
+    if MODE["create_fail"]: return web.Response(status=500, text="boom")
+    LOG.append(("create", body))
+    COUNTER[0] += 1
+    pid = f"pl{COUNTER[0]}"
+    PLAYLISTS[pid] = {"name": body["Name"], "owner": body["UserId"], "entries": [entry(i) for i in body["Ids"]]}
+    return web.json_response({"Id": pid})
+
+
+async def playlist_items(request):
+    p = PLAYLISTS.get(request.match_info["id"])
+    if p is None or request.query.get("userId") != p["owner"]: return web.Response(status=404, text="Playlist not found")
+    return web.json_response({"Items": [{"Id": i, "PlaylistItemId": e} for e, i in p["entries"]]})
+
+
+async def add_items(request):
+    p = PLAYLISTS.get(request.match_info["id"])
+    if p is None: return web.Response(status=404)
+    LOG.append(("add", request.match_info["id"], request.query["userId"]))
+    p["entries"] += [entry(i) for i in request.query["ids"].split(",")]
+    return web.Response(status=204)
+
+
+async def remove_items(request):
+    p = PLAYLISTS.get(request.match_info["id"])
+    if p is None: return web.Response(status=404)
+    gone = set(request.query["entryIds"].split(","))
+    LOG.append(("remove", len(gone)))
+    p["entries"] = [(e, i) for e, i in p["entries"] if e not in gone]
+    return web.Response(status=204)
+
+
+def numbers(playlist):
+    return sorted(i for _, i in PLAYLISTS[playlist]["entries"])
+
+
+async def main():
+    app = web.Application()
+    app.add_routes([
+        web.get("/1/user/{user}/listens", listens), web.get("/1/stats/user/{user}/artists", stats), web.get("/labs/similar-artists/json", similar),
+        web.get("/jf/Users", users), web.get("/jf/Artists", artists), web.get("/jf/Items", items), web.post("/jf/Playlists", create),
+        web.get("/jf/Playlists/{id}/Items", playlist_items), web.post("/jf/Playlists/{id}/Items", add_items), web.delete("/jf/Playlists/{id}/Items", remove_items),
+    ])
+    runner = web.AppRunner(app); await runner.setup(); await web.TCPSite(runner, "127.0.0.1", PORT).start()
+    day = lambda d, h=5: datetime(2026, 12, d, h, 0)
+    try:
+        print("== the latest listens ==")
+        print("  artists:", await ListenBrainzService().recent_artists(200))
+        print("  asked:", LOG[-1][2], "| the token was sent:", LOG[-1][3] == "Token secretkey123")
+        os.environ["LISTENBRAINZ_USER"] = "quiet"; print("  no listens:", await ListenBrainzService().recent_artists(200)); os.environ["LISTENBRAINZ_USER"] = "listener"
+
+        print("== choosing ==")
+        library = P.Library(ARTISTS)
+        print("  by id, though the name differs:", library.find("Boards of Canada", "boc")["Id"], "| by name, any case or accents:", library.find("hammock")["Id"], library.find("Solar  Fields!")["Id"], "| not there:", library.find("Nobody Owns", "no"))
+        print("  the id is trusted over the name:", library.find("Tycho", "sf")["Id"])
+        print("  owned, in order, once:", [a["Id"] for a in P.owned([{"name": "Tycho"}, {"name": "Nobody"}, {"name": "Solar Fields", "mbid": "sf"}, {"name": "solar fields"}], library)])
+        pools = [[{"Id": f"{a}{n}"} for n in range(5)] for a in "xyz"]
+        mix = P.interleave(pools, 7, 3, random.Random(1))
+        print("  one in turn:", len(mix), "| at most 3 of an artist:", all(sum(t["Id"][0] == a for t in mix) <= 3 for a in "xyz"), "| no repeats:", len({t["Id"] for t in mix}) == len(mix), "| first round has all three:", {t["Id"][0] for t in mix[:3]} == set("xyz"))
+        print("  fewer tracks than asked:", len(P.interleave([[{"Id": "a1"}], [{"Id": "b1"}, {"Id": "b2"}]], 10)), "| a track on two pools once:", len(P.interleave([[{"Id": "s"}], [{"Id": "s"}]], 10)), "| none:", P.interleave([], 5))
+        rows = {"A": [{"name": "Hammock", "match": 1.0}, {"name": "A", "match": 0.9}], "B": [{"name": "Hammock", "match": 0.5}, {"name": "Zed", "match": 1.0}]}
+        print("  similar, best first, seeds left out:", [(w["name"], round(w["score"], 2)) for w in P.similar_wanted(rows, {"A": 10, "B": 2}, {"a", "b"})])
+
+        print("== the first night ==")
+        monitor = PM.PlaylistMonitor(); monitor._now = lambda: day(14)
+        out = await monitor.run()
+        for key, mix in out["mixes"].items(): print(f"  {key:10} {mix['tracks']} tracks | {mix['note']} | {sorted(mix['artists'])}")
+        print("  note:", repr(out["note"]), "| playlists:", sorted(p["name"] for p in PLAYLISTS.values()))
+        create_calls = [e[1] for e in LOG if e[0] == "create"]
+        print("  create body:", {k: v for k, v in create_calls[0].items() if k != "Ids"}, "| ids sent:", len(create_calls[0]["Ids"]))
+        print("  tracks asked for the user, 3 at most:", {(e[2], e[3]) for e in LOG if e[0] == "tracks"})
+        favourites = PLAYLISTS[monitor.state["ids"]["favourites"]]
+        print("  your artists hold only owned ones:", sorted({i.split("-")[0] for _, i in favourites["entries"]}), "| ids stored:", sorted(monitor.state["ids"]))
+        print("  similar:", sorted({i.split("-")[0] for _, i in PLAYLISTS[monitor.state['ids']['similar']]['entries']}), "| rediscover:", sorted({i.split("-")[0] for _, i in PLAYLISTS[monitor.state['ids']['rediscover']]['entries']}))
+        print("  day recorded:", monitor.state["day"], "| state file written:", PM.PlaylistMonitor.STATE_FILE.exists())
+
+        print("== the next night ==")
+        before = {pid: numbers(pid) for pid in PLAYLISTS}; LOG.clear()
+        out = await PM.PlaylistMonitor().run()
+        print("  notes:", [m["note"] for m in out["mixes"].values()], "| playlists made in all:", len(PLAYLISTS), "| creates:", sum(e[0] == "create" for e in LOG))
+        print("  same ids, old entries removed, no doubles:", all(len(p["entries"]) == len({i for _, i in p["entries"]}) for p in PLAYLISTS.values()), "|", sorted(len(p["entries"]) for p in PLAYLISTS.values()))
+        print("  added before removing:", [e[0] for e in LOG if e[0] in {"add", "remove"}][:2], "| added as the owner:", {e[2] for e in LOG if e[0] == "add"})
+
+        print("== the id is lost ==")
+        monitor = PM.PlaylistMonitor(); monitor.state["ids"] = {}; monitor.save_state(); LOG.clear()
+        out = await monitor.run()
+        print("  notes:", [m["note"] for m in out["mixes"].values()], "| playlists in all:", len(PLAYLISTS), "| ids stored again:", sorted(monitor.state["ids"]))
+
+        print("== a playlist was deleted in Jellyfin ==")
+        del PLAYLISTS[monitor.state["ids"]["similar"]]; LOG.clear()
+        out = await monitor.run()
+        print("  notes:", {k: m["note"] for k, m in out["mixes"].items()}, "| playlists in all:", len(PLAYLISTS))
+
+        print("== a playlist of someone else with the same name ==")
+        PLAYLISTS["other"] = {"name": "Daily Mix - Similar", "owner": "u2", "entries": [("o1", "keep")]}
+        monitor.state["ids"].pop("similar"); LOG.clear()
+        await monitor.run()
+        print("  theirs untouched:", PLAYLISTS["other"]["entries"], "| ours is another:", monitor.state["ids"]["similar"] != "other")
+        del PLAYLISTS["other"]
+
+        print("== Jellyfin refuses to create a playlist ==")
+        for pid in list(PLAYLISTS): del PLAYLISTS[pid]
+        PM.PlaylistMonitor.STATE_FILE.unlink(); failing = PM.PlaylistMonitor(); MODE["create_fail"] = True
+        out = await failing.run()
+        print("  notes:", {k: (m["note"], m.get("failed")) for k, m in out["mixes"].items()}, "| day recorded:", repr(failing.state["day"]), "| tried again in:", round((failing.state["next"] - time.time()) / 60), "minutes")
+        MODE["create_fail"] = False
+        out = await failing.run(); print("  once it works:", [m["note"] for m in out["mixes"].values()], "| day recorded:", failing.state["day"] != "", "| next:", failing.state["next"])
+
+        print("== too few tracks ==")
+        keep = {pid: numbers(pid) for pid in PLAYLISTS}; MODE["few"] = True
+        out = await monitor.run()
+        print("  notes:", {k: (m["tracks"], m["note"]) for k, m in out["mixes"].items()}, "| nothing changed:", {pid: numbers(pid) for pid in PLAYLISTS} == keep)
+        MODE["few"] = False
+
+        print("== a setup that is not complete ==")
+        for variable, value, label in [("JELLYFIN_1_USER", "", "no Jellyfin user"), ("JELLYFIN_1_USER", "Nobody", "an unknown user")]:
+            saved = os.environ[variable]; os.environ[variable] = value
+            out = await PM.PlaylistMonitor().run(); print(f"  {label}:", out["note"], "| mixes:", out["mixes"])
+            os.environ[variable] = saved
+        saved = {k: os.environ.pop(k) for k in ("JELLYFIN_1_URL", "JELLYFIN_1_API_KEY")}
+        out = await PM.PlaylistMonitor().run(); print("  no Jellyfin:", out["note"])
+        os.environ.update(saved)
+        os.environ["LISTENBRAINZ_USER"] = "quiet"; out = await PM.PlaylistMonitor().run(); print("  no listens:", out["note"]); os.environ["LISTENBRAINZ_USER"] = "listener"
+        MODE["lb_fail"] = True; failing = PM.PlaylistMonitor(); out = await failing.run()
+        print("  ListenBrainz fails:", out["note"], "| tried again in:", round((failing.state["next"] - time.time()) / 60), "minutes")
+        MODE["lb_fail"] = False
+
+        print("== the schedule ==")
+        runs = []
+        async def counted(self): runs.append(1); self.state["day"] = self._now().date().isoformat(); return {}
+        original = PM.PlaylistMonitor.run; PM.PlaylistMonitor.run = counted
+        if PM.PlaylistMonitor.STATE_FILE.exists(): PM.PlaylistMonitor.STATE_FILE.unlink()
+        async def at(d, h):
+            monitor = PM.PlaylistMonitor(); monitor._now = lambda: day(d, h); before = len(runs); await monitor.check(); monitor.save_state(); return len(runs) - before
+        print("  before the hour:", await at(15, 3), "| at the hour:", await at(15, 4), "| later the same day:", await at(15, 9), "| the next day, before the hour:", await at(16, 2), "| the next day:", await at(16, 5))
+        os.environ["MUSIC_PLAYLISTS_HOUR"] = "0"; print("  hour 0, a new day:", await at(17, 0)); del os.environ["MUSIC_PLAYLISTS_HOUR"]
+        os.environ["MUSIC_PLAYLISTS"] = "false"; print("  switched off:", await at(18, 12)); os.environ["MUSIC_PLAYLISTS"] = "true"
+        saved = os.environ.pop("LISTENBRAINZ_TOKEN"); print("  without a ListenBrainz token:", await at(19, 12)); os.environ["LISTENBRAINZ_TOKEN"] = saved
+        blocked = PM.PlaylistMonitor(); blocked.state["next"] = time.time() + 600; blocked.save_state(); blocked._now = lambda: day(20, 12); before = len(runs); await blocked.check()
+        print("  waiting after a failure:", len(runs) - before)
+        PM.PlaylistMonitor.run = original
+
+        print("== the command ==")
+        class Interaction:
+            def __init__(self, admin=True):
+                self.user = types.SimpleNamespace(id=1, guild_permissions=types.SimpleNamespace(administrator=admin)); self.log = []
+                self.response = types.SimpleNamespace(defer=self._d, send_message=self._s, is_done=lambda: bool(self.log))
+                self.followup = types.SimpleNamespace(send=self._f)
+            async def _d(self, **k): self.log.append(("defer",))
+            async def _s(self, content=None, **k): self.log.append(("send", content))
+            async def _f(self, content=None, **k): self.log.append(("follow", content))
+        cog = MC.MusicCog(types.SimpleNamespace())
+        MC.NotificationService = lambda bot: None
+        if PM.PlaylistMonitor.STATE_FILE.exists(): PM.PlaylistMonitor.STATE_FILE.unlink()
+        print("  subcommands:", sorted(c.name for c in MC.MusicCog.music.commands))
+        i = Interaction(admin=False); await cog.mixes.callback(cog, i); print("  by a member:", i.log[0][1])
+        os.environ["MUSIC_PLAYLISTS"] = "false"; i = Interaction(); await cog.mixes.callback(cog, i); print("  while off:", i.log[0][1]); os.environ["MUSIC_PLAYLISTS"] = "true"
+        saved = os.environ.pop("LISTENBRAINZ_TOKEN"); i = Interaction(); await cog.mixes.callback(cog, i); print("  without a token:", i.log[0][1]); os.environ["LISTENBRAINZ_TOKEN"] = saved
+        i = Interaction(); await cog.mixes.callback(cog, i); lines = i.log[1][1].split("\n")
+        print("  run:", len(lines), "lines |", [line.split(":")[0] for line in lines], "|", [line.split(": ")[1].split(",")[0] for line in lines])
+        print("  text of a failure:", MC.mixes_text({"note": "Jellyfin is not set up.", "mixes": {}}), "| nothing:", MC.mixes_text({"note": "", "mixes": {}}))
+    finally:
+        await runner.cleanup()
+
+
+asyncio.run(main())

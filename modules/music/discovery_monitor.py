@@ -1,4 +1,4 @@
-"""Once a day, pick new albums from your Last.fm listening and download them."""
+"""Once a day, pick new albums from your ListenBrainz listening and download them."""
 
 import asyncio
 import json
@@ -12,7 +12,7 @@ from config.paths import DATA_DIR
 from config.settings import settings
 from core.base_monitor import BaseMonitor
 from modules.music import discovery
-from modules.music.lastfm_service import LastFmError, LastFmService
+from modules.music.listenbrainz_service import ListenBrainzError, ListenBrainzService
 from modules.torrents.qbittorrent_service import QBittorrentService
 from modules.torrents.torrent_requesters import remember
 from utils.formatting import format_bytes
@@ -32,14 +32,15 @@ class DiscoveryMonitor(BaseMonitor):
     """
     Finds albums by artists new to you and adds them to qBittorrent.
 
-    Your most played artists (Last.fm, the last three months) are the
-    seeds; their similar artists you have never played are the candidates,
+    Your most played artists (ListenBrainz, the last three months, only
+    those it has an artist id for) are the seeds; their similar artists you have never played are the candidates,
     and for each the best known studio album is searched for exactly as
     `/torrent search` does for Music (lossless first). A release is only
     taken when it is that album, one album and not over the size limit.
 
     .env:
-        LASTFM_API_KEY, LASTFM_USER    where the listening is read
+        LISTENBRAINZ_USER, LISTENBRAINZ_TOKEN
+                                       where the listening is read
         MUSIC_DISCOVERY                dry (default): once a week, say what
                                        would be downloaded and add nothing;
                                        true: download; false: off
@@ -118,7 +119,7 @@ class DiscoveryMonitor(BaseMonitor):
         self.load_state()
         mode = self.mode()
 
-        if mode == "false" or not LastFmService().configured:
+        if mode == "false" or not ListenBrainzService().configured:
             return
 
         every = self.DRY_EVERY if mode == "dry" else self.EVERY
@@ -160,7 +161,7 @@ class DiscoveryMonitor(BaseMonitor):
 
         try:
             found = await self._candidates(now)
-        except LastFmError as ex:
+        except ListenBrainzError as ex:
             self.state["last_run"] = now - (self.DRY_EVERY if mode == "dry" else self.EVERY) + 3600
             self.save_state()
             logger.warning("[MusicDiscovery] %s", ex)
@@ -173,7 +174,7 @@ class DiscoveryMonitor(BaseMonitor):
             return outcome
 
         have = await self._hashes()
-        lastfm = LastFmService()
+        service = ListenBrainzService()
         target = min(self.PER_RUN, albums_left)
         searches = refused = 0
 
@@ -185,8 +186,12 @@ class DiscoveryMonitor(BaseMonitor):
             taken = {discovery.normalise(p["album"]) for p in self.state["picked"] if discovery.normalise(p["artist"]) == discovery.normalise(artist)}
 
             try:
-                albums = discovery.album_choices(await lastfm.top_albums(artist), taken)
-            except LastFmError as ex:
+                albums = (
+                    discovery.album_choices(await service.top_albums(candidate["mbid"]), taken)
+                    if candidate.get("mbid")
+                    else []
+                )
+            except ListenBrainzError as ex:
                 logger.warning("[MusicDiscovery] %s", ex)
                 continue
 
@@ -260,13 +265,13 @@ class DiscoveryMonitor(BaseMonitor):
 
     async def _candidates(self, now: float) -> list[dict]:
         """New artists similar to what is played, best first."""
-        lastfm = LastFmService()
-        top = await lastfm.top_artists("3month", 50) or await lastfm.top_artists("overall", 50)
+        service = ListenBrainzService()
+        top = await service.top_artists("quarter", 50) or await service.top_artists("all_time", 50)
 
         if not top:
             return []
 
-        every = await lastfm.top_artists("overall", 1000)
+        every = await service.top_artists("all_time", 1000)
         known = {discovery.normalise(a["name"]) for a in top + every}
         known |= {discovery.normalise(p["artist"]) for p in self.state["picked"]}
         known |= {key for key, when in self.state["skipped"].items() if now - float(when) < self.RETRY}
@@ -275,8 +280,8 @@ class DiscoveryMonitor(BaseMonitor):
 
         for seed in chosen:
             try:
-                similar[seed["name"]] = await lastfm.similar(seed["name"], self.SIMILAR)
-            except LastFmError as ex:
+                similar[seed["name"]] = await service.similar(seed["mbid"], self.SIMILAR)
+            except ListenBrainzError as ex:
                 failed += 1
                 last = ex
 

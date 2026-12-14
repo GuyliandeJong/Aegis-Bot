@@ -399,19 +399,20 @@ size is shown for every result.
 
 ### Music discovery
 
-Needs the `music` module (`LASTFM_API_KEY` and `LASTFM_USER`, a public
-Last.fm profile) and the torrents module with Jackett. It gives you new
-music without asking for it:
+Needs the `music` module (`LISTENBRAINZ_USER` and `LISTENBRAINZ_TOKEN`, a
+free token from your ListenBrainz settings) and the torrents module with
+Jackett. It gives you new music without asking for it:
 
-1. The artists you played most in the last three months (Last.fm, the
-   top ten) are the seeds.
-2. Each seed's similar artists (`artist.getSimilar`) are the candidates,
+1. The artists you played most in the last three months (ListenBrainz, the
+   top ten that it has an artist id for) are the seeds.
+2. Each seed's similar artists (ListenBrainz Labs) are the candidates,
    scored by how similar they are and how much you play the seed. Artists
-   already anywhere in your Last.fm history, and artists picked before,
-   are left out, so every pick is new to you.
-3. For a candidate the best known studio album is searched exactly as
-   `/torrent search` does for Music, lossless first. Live, greatest hits,
-   remix, tribute and other compilation albums are not looked for.
+   already anywhere in your ListenBrainz history, and artists picked
+   before, are left out, so every pick is new to you.
+3. For a candidate the studio albums listened to most on ListenBrainz are
+   searched exactly as `/torrent search` does for Music, lossless first.
+   Live, greatest hits, remix, tribute and other compilation albums are
+   not looked for.
 4. A release is only taken when its name holds the artist and the album,
    it is not a discography, someone is seeding it and it states a size
    within `MUSIC_DISCOVERY_MAX_ALBUM_GB` (default 2). It goes into
@@ -423,6 +424,7 @@ MUSIC_DISCOVERY=dry            # dry (default), true or false
 MUSIC_DISCOVERY_WEEKLY_ALBUMS=5
 MUSIC_DISCOVERY_WEEKLY_GB=10
 MUSIC_DISCOVERY_MAX_ALBUM_GB=2
+LISTENBRAINZ_SIMILAR_ALGORITHM=   # optional, the similarity dataset
 ```
 
 `dry` is the default: once a week the bot posts "Music Picks (preview,
@@ -433,13 +435,17 @@ run that adds something posts "New Music Picked" with the release and the
 artists you play that it is based on. A weekly limit that is reached ends
 the run quietly; an artist for which no matching release is found is not
 tried again for 30 days; a torrent already in qBittorrent is not added
-twice. If Last.fm does not answer the run is tried again in an hour.
+twice. If ListenBrainz does not answer the run is tried again in an hour.
 
 `/music picks` shows the recent picks and what is left of the week;
-`/music run` (administrators) picks now, in the current mode. Last.fm's
-API terms allow non-commercial use, which covers a bot on your own server.
-What the bot reads of your listening is only the artist names and play
-counts that your public Last.fm profile already shows.
+`/music run` (administrators) picks now, in the current mode. What the
+bot reads of your listening is only the artist names, ids and play counts
+of your ListenBrainz statistics. Your listening reaches ListenBrainz
+through a scrobbler such as Pano Scrobbler, which can submit to it; an
+account with no listens gives no picks. An artist ListenBrainz has no
+artist id for cannot be a seed, and the dataset name for similar artists
+is ListenBrainz's own: if every run ends with "No new artists", set
+`LISTENBRAINZ_SIMILAR_ALGORITHM`.
 
 ### Watchlist
 
@@ -596,7 +602,7 @@ state changes.
 | Uptime | Public services answering, TLS certificates expiring | 5 min |
 | Minecraft | Players joining and leaving (optional), watched servers down | 60 s |
 | GameVault | New games added to the library | 10 min |
-| Music discovery | Picks new albums from your Last.fm listening and downloads them | 10 min (picks once a day) |
+| Music discovery | Picks new albums from your ListenBrainz listening and downloads them | 10 min (picks once a day) |
 | Torrent | Completed downloads | 10 s |
 | Torrent health | Stalled (after `TORRENT_STALL_HOURS`, default 24), errored, stopped and resumed torrents | 10 s |
 | VPN | qBittorrent using the home address, or reporting no connection | 2 min |

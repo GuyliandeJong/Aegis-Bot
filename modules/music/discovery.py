@@ -49,16 +49,22 @@ def tokens(text: str) -> list[str]:
 
 
 def seeds(top: list[dict], count: int) -> list[dict]:
-    """The artists played most, each with a weight from 0 to 1 by how much it is played."""
-    top = [a for a in top if a.get("name")][:count]
+    """
+    The artists played most that have an mbid (similar artists are looked up
+    by it), each with a weight from 0 to 1 by how much it is played.
+    """
+    top = [a for a in top if a.get("name") and a.get("mbid")][:count]
     most = max((int(a.get("plays") or 0) for a in top), default=0) or 1
 
-    return [{"name": a["name"], "weight": max(0.1, int(a.get("plays") or 0) / most)} for a in top]
+    return [
+        {"name": a["name"], "mbid": a["mbid"], "weight": max(0.1, int(a.get("plays") or 0) / most)}
+        for a in top
+    ]
 
 
 def candidates(similar: dict[str, list[dict]], weights: dict[str, float], known: set[str]) -> list[dict]:
     """
-    New artists, best first: [{"name", "score", "because": [seeds]}]. `similar`
+    New artists, best first: [{"name", "mbid", "score", "because": [seeds]}]. `similar`
     maps a seed to its similar artists, `weights` a seed to its weight, and
     `known` holds the normalised names of artists to leave out.
     """
@@ -71,7 +77,9 @@ def candidates(similar: dict[str, list[dict]], weights: dict[str, float], known:
             if not key or key in known or key == normalise(seed):
                 continue
 
-            entry = found.setdefault(key, {"name": artist["name"], "score": 0.0, "because": []})
+            entry = found.setdefault(
+                key, {"name": artist["name"], "mbid": artist.get("mbid") or "", "score": 0.0, "because": []}
+            )
             entry["score"] += float(artist.get("match") or 0) * weights.get(seed, 0.1)
 
             if seed not in entry["because"]:

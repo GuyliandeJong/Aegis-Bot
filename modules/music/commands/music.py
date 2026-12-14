@@ -10,7 +10,7 @@ from discord.ext import commands
 from core.notification_service import NotificationService
 from modules.music import discovery
 from modules.music.discovery_monitor import DiscoveryMonitor, GIB, _int
-from modules.music.lastfm_service import LastFmService
+from modules.music.listenbrainz_service import ListenBrainzService
 from modules.torrents.torrent.approval import is_admin
 from utils.formatting import format_bytes
 from utils.logger import logger
@@ -65,7 +65,7 @@ def picks_text(picked: list[dict], now: float, mode: str, albums: int, size: int
 class MusicCog(commands.Cog):
     """The /music command group."""
 
-    music = app_commands.Group(name="music", description="Music picked for you from your Last.fm listening.")
+    music = app_commands.Group(name="music", description="Music picked for you from your ListenBrainz listening.")
 
     def __init__(self, bot: commands.Bot):
         self.bot = bot
@@ -93,8 +93,8 @@ class MusicCog(commands.Cog):
             await interaction.response.send_message("Only administrators can do that.", ephemeral=True)
             return
 
-        if not LastFmService().configured:
-            await interaction.response.send_message("Last.fm is not set up: LASTFM_API_KEY and LASTFM_USER.", ephemeral=True)
+        if not ListenBrainzService().configured:
+            await interaction.response.send_message("ListenBrainz is not set up: LISTENBRAINZ_USER and LISTENBRAINZ_TOKEN.", ephemeral=True)
             return
 
         monitor = self._monitor()

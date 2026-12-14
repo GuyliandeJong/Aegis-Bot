@@ -1,4 +1,4 @@
-"""Music discovery from Last.fm: the three API methods read with a key that never shows in an error, a single item given as an object, Last.fm's error answer; new artists scored from the most played ones (artists you already play are left out), live and compilation albums skipped, a release taken only when it is that album, not a discography, seeded and not too big; a preview mode that adds nothing, a download mode that adds, remembers who it is for and stops at the weekly album and size limit, artists with no release put aside, a torrent already in qBittorrent not added twice, a failed Last.fm retried in an hour; and /music picks and /music run."""
+"""Music discovery from ListenBrainz: the three API calls read with a token that never shows in an error, no statistics yet, a list wrapped in an object, an artist with no id left out as a seed, an unknown or refused answer; new artists scored from the most played ones (artists you already play are left out), live and compilation albums skipped, a release taken only when it is that album, not a discography, seeded and not too big; a preview mode that adds nothing, a download mode that adds, remembers who it is for and stops at the weekly album and size limit, artists with no release put aside, a torrent already in qBittorrent not added twice, a failed ListenBrainz retried in an hour; and /music picks and /music run."""
 import asyncio
 import logging
 import os
@@ -11,55 +11,91 @@ from aiohttp import web
 logging.basicConfig(level=logging.CRITICAL, format="%(levelname)s %(name)s: %(message)s")
 m = types.ModuleType("utils.logger"); m.logger = logging.getLogger("aegis"); sys.modules["utils.logger"] = m
 c = types.ModuleType("config.settings"); c.settings = types.SimpleNamespace(ALERT_CHANNEL_ID=10, DISCORD_USER_ID="42"); sys.modules["config.settings"] = c
-for name in [k for k in os.environ if k.startswith(("LASTFM_", "MUSIC_"))]:
+for name in [k for k in os.environ if k.startswith(("LISTENBRAINZ_", "MUSIC_"))]:
     del os.environ[name]  # the container's real .env must not change the defaults
 PORT = 18190
-os.environ.update(LASTFM_API_KEY="secretkey123", LASTFM_USER="listener")
+os.environ.update(LISTENBRAINZ_TOKEN="secretkey123", LISTENBRAINZ_USER="listener")
 
 from modules.music import discovery as D, discovery_monitor as DM
-from modules.music.lastfm_service import LastFmError, LastFmService
+from modules.music.listenbrainz_service import ListenBrainzError, ListenBrainzService
 import modules.music.commands.music as MC
 import isolate  # state files go to a temporary folder
 
 DM.DiscoveryMonitor.STATE_FILE = isolate.DATA / "music.json"
 DM.DiscoveryMonitor.PAUSE = 0
-LastFmService.PAUSE = 0
-LastFmService.BASE = f"http://127.0.0.1:{PORT}/2.0/"
+ListenBrainzService.PAUSE = 0
+ListenBrainzService.API = f"http://127.0.0.1:{PORT}/1"
+ListenBrainzService.LABS = f"http://127.0.0.1:{PORT}/labs"
 
 GIB = 1024 ** 3
 SEEN = []
 MODE = {"fail": False}
 
 
-def artist(name, **k): return {"name": name, **k}
+MBID = {"Radiohead": "r1", "Portishead": "p2", "Massive Attack": "m3", "Muse": "u4", "Sigur Rós": "s5", "Thom Yorke": "t6", "Tricky": "k7", "Nobody Home": "n8"}
+NAME = {v: k for k, v in MBID.items()}
 
 
-async def lastfm(request):
-    q = request.query
-    SEEN.append(dict(q))
-    method = q["method"]
+def row(name, plays, mbid=True):
+    return {"artist_name": name, "listen_count": plays, **({"artist_mbid": MBID[name]} if mbid else {})}
+
+
+def group(name, kind, plays):
+    return {"release_group": {"name": name, "type": kind}, "total_listen_count": plays}
+
+
+async def stats(request):
+    SEEN.append((request.path, dict(request.query), request.headers.get("Authorization")))
+    if request.headers.get("Authorization") != "Token secretkey123":
+        return web.json_response({"code": 401, "error": "bad token"}, status=401)
+    if MODE["fail"] or request.match_info["user"] == "nobody":
+        return web.json_response({"code": 404, "error": "Cannot find user"}, status=404)
+    if request.match_info["user"] == "quiet":
+        return web.Response(status=204)
+    if request.query["range"] == "quarter":
+        rows = [row("Radiohead", 100), {"artist_name": "Nameless Band", "listen_count": 80}, row("Portishead", 60), row("Massive Attack", 30)]
+    else:
+        rows = [row("Radiohead", 900), row("Portishead", 500), row("Massive Attack", 300), row("Muse", 80)]
+    start = int(request.query.get("offset", 0))
+    rows = rows[start:start + int(request.query["count"])]
+    return web.json_response({"payload": {"artists": rows, "count": len(rows), "range": request.query["range"], "user_id": "listener"}})
+
+
+async def similar(request):
+    SEEN.append((request.path, dict(request.query), request.headers.get("Authorization")))
     if MODE["fail"]:
-        return web.json_response({"error": 6, "message": "User not found"}, status=404)
-    if method == "user.gettopartists":
-        if q["period"] == "3month":
-            return web.json_response({"topartists": {"artist": [artist("Radiohead", playcount="100"), artist("Portishead", playcount="60"), artist("Massive Attack", playcount="30")]}})
-        return web.json_response({"topartists": {"artist": [artist("Radiohead", playcount="900"), artist("Portishead", playcount="500"), artist("Massive Attack", playcount="300"), artist("Muse", playcount="80")]}})
-    if method == "artist.getsimilar":
-        name = q["artist"]
-        if name == "Radiohead":
-            return web.json_response({"similarartists": {"artist": [artist("Portishead", match="0.9"), artist("Sigur Rós", match="0.9"), artist("Thom Yorke", match="0.8"), artist("Muse", match="0.7")]}})
-        if name == "Portishead":
-            return web.json_response({"similarartists": {"artist": [artist("Sigur Rós", match="0.7"), artist("Tricky", match="0.6"), artist("Nobody Home", match="0.4")]}})
-        return web.json_response({"similarartists": {"artist": artist("Tricky", match="0.9")}})
-    if method == "artist.gettopalbums":
-        albums = {
-            "Sigur Rós": ["Live at Reykjavik", "Ágætis byrjun", "Takk..."],
-            "Thom Yorke": ["Greatest Hits", "The Eraser"],
-            "Tricky": ["Maxinquaye"],
-            "Nobody Home": ["Silence"],
-        }
-        return web.json_response({"topalbums": {"album": [artist(n) for n in albums.get(q["artist"], [])]}})
-    return web.json_response({"error": 3, "message": "Invalid Method"}, status=400)
+        return web.json_response({"error": "down"}, status=503)
+    who = request.query["artist_mbids"]
+    if who == "r1":
+        return web.json_response([
+            {"artist_mbid": "p2", "name": "Portishead", "score": 9000},
+            {"artist_mbid": "s5", "name": "Sigur Rós", "score": 9000},
+            {"artist_mbid": "t6", "name": "Thom Yorke", "score": 8100},
+            {"artist_mbid": "u4", "name": "Muse", "score": 6300},
+            {"artist_mbid": "r1", "name": "Radiohead", "score": 100000},
+        ])
+    if who == "p2":
+        return web.json_response([
+            {"artist_mbid": "s5", "name": "Sigur Rós", "score": 700},
+            {"artist_mbid": "k7", "name": "Tricky", "score": 600},
+            {"artist_mbid": "n8", "name": "Nobody Home", "score": 400},
+        ])
+    if who == "m3":
+        return web.json_response({"data": [{"artist_mbid": "k7", "name": "Tricky", "score": 90}]})
+    return web.json_response([])
+
+
+async def popularity(request):
+    SEEN.append((request.path, dict(request.query), request.headers.get("Authorization")))
+    if request.headers.get("Authorization") != "Token secretkey123":
+        return web.json_response({"code": 401, "error": "Due to bad actors you need a token"}, status=401)
+    albums = {
+        "s5": [group("Live at Reykjavik", "Album", 900), group("Ágætis byrjun", "Album", 800), group("Hvarf", "EP", 700), group("Takk...", "Album", 500)],
+        "t6": [group("Greatest Hits", "Album", 400), group("The Eraser", "Album", 300)],
+        "k7": [group("Maxinquaye", "Album", 300), group("Maxinquaye Singles", "Single", 100)],
+        "n8": [group("Silence", "Album", 10)],
+    }
+    return web.json_response(albums.get(request.match_info["mbid"], []))
 
 
 def release(title, size=400 * 1024 ** 2, seeders=5, info_hash="", **k):
@@ -126,34 +162,57 @@ def fresh(mode):
     return DM.DiscoveryMonitor(notes), notes
 
 
+async def _paged(service):
+    service.PAGE = 2
+    try:
+        return await service.top_artists("all_time", 3)
+    finally:
+        service.PAGE = 1000
+
+
 async def main():
-    app = web.Application(); app.add_routes([web.get("/2.0/", lastfm)])
+    app = web.Application()
+    app.add_routes([web.get("/1/stats/user/{user}/artists", stats), web.get("/labs/similar-artists/json", similar), web.get("/1/popularity/top-release-groups-for-artist/{mbid}", popularity)])
     runner = web.AppRunner(app); await runner.setup(); await web.TCPSite(runner, "127.0.0.1", PORT).start()
     try:
-        print("== the Last.fm client ==")
-        service = LastFmService()
+        print("== the ListenBrainz client ==")
+        service = ListenBrainzService()
         print("  configured:", service.configured)
-        print("  top artists:", await service.top_artists("3month", 50))
-        print("  asked:", {k: v for k, v in SEEN[-1].items() if k != "api_key"}, "| the key was sent:", SEEN[-1]["api_key"] == "secretkey123")
-        print("  similar:", await service.similar("Radiohead"))
-        print("  one item as an object:", await service.similar("Massive Attack"))
-        print("  albums:", await service.top_albums("Sigur Rós"), "| none:", await service.top_albums("Unknown"))
+        print("  top artists:", await service.top_artists("quarter", 50))
+        print("  asked:", SEEN[-1][1], "| the token was sent:", SEEN[-1][2] == "Token secretkey123")
+        print("  paged two at a time:", [a["name"] for a in await _paged(service)], "| requests:", [q["offset"] for path, q, _ in SEEN[-2:]])
+        print("  similar:", await service.similar("r1"))
+        print("  asked:", {k: v for k, v in SEEN[-1][1].items() if k != "algorithm"}, "| the website's dataset:", SEEN[-1][1]["algorithm"] == ListenBrainzService.ALGORITHM)
+        print("  a list in an object:", await service.similar("m3"), "| unknown artist:", await service.similar("zz"))
+        print("  albums:", await service.top_albums("s5"), "| none:", await service.top_albums("zz"))
+        saved = os.environ.get("LISTENBRAINZ_SIMILAR_ALGORITHM"); os.environ["LISTENBRAINZ_SIMILAR_ALGORITHM"] = "other_set"
+        await ListenBrainzService().similar("r1"); print("  own dataset:", SEEN[-1][1]["algorithm"]); os.environ.pop("LISTENBRAINZ_SIMILAR_ALGORITHM")
+        os.environ["LISTENBRAINZ_USER"] = "quiet"; print("  no statistics yet:", await ListenBrainzService().top_artists("quarter", 50))
+        os.environ["LISTENBRAINZ_USER"] = "nobody"
+        try: await ListenBrainzService().top_artists()
+        except ListenBrainzError as ex: print("  unknown user:", ex)
+        os.environ["LISTENBRAINZ_USER"] = "listener"
         MODE["fail"] = True
-        try: await service.top_artists()
-        except LastFmError as ex: print("  Last.fm error:", ex, "| the key in it:", "secretkey123" in str(ex))
+        try: await service.similar("r1")
+        except ListenBrainzError as ex: print("  server error:", ex, "| the token in it:", "secretkey123" in str(ex))
         MODE["fail"] = False
-        LastFmService.BASE = "http://127.0.0.1:1/2.0/"
+        os.environ["LISTENBRAINZ_TOKEN"] = "wrongtoken"
+        try: await ListenBrainzService().top_albums("s5")
+        except ListenBrainzError as ex: print("  refused token:", ex, "| the token in it:", "wrongtoken" in str(ex))
+        os.environ["LISTENBRAINZ_TOKEN"] = "secretkey123"
+        ListenBrainzService.API = "http://127.0.0.1:1/1"
         try: await service.top_artists()
-        except LastFmError as ex: print("  unreachable:", ex, "| the key in it:", "secretkey123" in str(ex))
-        LastFmService.BASE = f"http://127.0.0.1:{PORT}/2.0/"
-        saved = os.environ.pop("LASTFM_USER"); print("  without a user, configured:", LastFmService().configured); os.environ["LASTFM_USER"] = saved
+        except ListenBrainzError as ex: print("  unreachable:", ex, "| the token in it:", "secretkey123" in str(ex))
+        ListenBrainzService.API = f"http://127.0.0.1:{PORT}/1"
+        saved = os.environ.pop("LISTENBRAINZ_USER"); print("  without a user, configured:", ListenBrainzService().configured); os.environ["LISTENBRAINZ_USER"] = saved
+        saved = os.environ.pop("LISTENBRAINZ_TOKEN"); print("  without a token, configured:", ListenBrainzService().configured); os.environ["LISTENBRAINZ_TOKEN"] = saved
 
         print("== choosing ==")
         print("  names:", D.normalise("Sigur Rós & Co."), "|", D.normalise("Ágætis byrjun"), "|", D.tokens("The Weeknd"))
-        top = [{"name": "A", "plays": 100}, {"name": "B", "plays": 10}, {"name": "C", "plays": 0}]
+        top = [{"name": "A", "plays": 100, "mbid": "a"}, {"name": "NoId", "plays": 50, "mbid": ""}, {"name": "B", "plays": 10, "mbid": "b"}, {"name": "C", "plays": 0, "mbid": "c"}]
         print("  seeds:", D.seeds(top, 2), "| minimum weight:", D.seeds(top, 3)[2]["weight"])
-        found = D.candidates({"A": [{"name": "X", "match": 0.9}, {"name": "Known", "match": 0.8}, {"name": "A", "match": 1}], "B": [{"name": "X", "match": 0.5}]}, {"A": 1.0, "B": 0.1}, {"known"})
-        print("  candidates:", [(f["name"], round(f["score"], 2), f["because"]) for f in found])
+        found = D.candidates({"A": [{"name": "X", "mbid": "x", "match": 0.9}, {"name": "Known", "match": 0.8}, {"name": "A", "match": 1}], "B": [{"name": "X", "mbid": "x", "match": 0.5}]}, {"A": 1.0, "B": 0.1}, {"known"})
+        print("  candidates:", [(f["name"], f["mbid"], round(f["score"], 2), f["because"]) for f in found])
         print("  albums:", D.album_choices(["Live at X", "Real Album", "Greatest Hits", "Old", "Remixes", "Demos 1999"], {"old"}))
         ok = lambda title, **k: D.release_ok("Sigur Rós", "Ágætis byrjun", release(title, **k), 2 * GIB)
         print("  release: right one", ok("Sigur Ros - Agaetis Byrjun [FLAC]"), "| other album", ok("Sigur Ros - Takk [FLAC]"), "| other artist", ok("Radiohead - Agaetis Byrjun"), "| discography", ok("Sigur Ros - Discography 1994-2013 Agaetis Byrjun"), "| year span", ok("Sigur Ros 1999-2013 Agaetis Byrjun"))
@@ -175,7 +234,7 @@ async def main():
         out = await mon.run()
         print("  added:", [(p["artist"], p["album"]) for p in out["added"]], "| to qBittorrent:", Qbt.added)
         print("  for the owner:", REMEMBERED, "| recorded:", [(p["artist"], p["hash"], p["because"]) for p in mon.state["picked"]])
-        print("  message:", notes.sent[0][0], "| asked Last.fm for the albums of an artist already known:", any(s.get("artist") in ("Muse", "Portishead") and s["method"] == "artist.gettopalbums" for s in SEEN))
+        print("  message:", notes.sent[0][0], "| asked for the albums of an artist already known:", any(path.endswith(("/u4", "/p2")) and "popularity" in path for path, _, _ in SEEN))
         print("  Thom Yorke put aside (3 GiB over the 2 GiB limit):", "thom yorke" in mon.state["skipped"], "| not asked again for the same artist:", [a for a in D.normalise("Sigur Rós").split()] and True)
         before = len(Qbt.added)
         mon._now = lambda: time.time() + 3600
@@ -222,7 +281,7 @@ async def main():
         mon, notes = fresh("true"); MODE["fail"] = True
         out = await mon.run()
         retry = time.time() - mon.state["last_run"]
-        print("  Last.fm fails:", out["note"], "| tried again within:", "an hour" if 86400 - 3700 < retry < 86400 - 3500 else retry)
+        print("  ListenBrainz fails:", out["note"], "| tried again within:", "an hour" if 86400 - 3700 < retry < 86400 - 3500 else retry)
         MODE["fail"] = False
         mon, notes = fresh("true")
         saved = Notes.__init__
@@ -246,9 +305,9 @@ async def main():
         os.environ["MUSIC_DISCOVERY"] = "false"
         i = Interaction(); await cog.run.callback(cog, i); print("  run while off:", i.log[0][1])
         os.environ["MUSIC_DISCOVERY"] = "dry"
-        saved = os.environ.pop("LASTFM_API_KEY")
-        i = Interaction(); await cog.run.callback(cog, i); print("  run without a key:", i.log[0][1])
-        os.environ["LASTFM_API_KEY"] = saved
+        saved = os.environ.pop("LISTENBRAINZ_TOKEN")
+        i = Interaction(); await cog.run.callback(cog, i); print("  run without a token:", i.log[0][1])
+        os.environ["LISTENBRAINZ_TOKEN"] = saved
         MC.NotificationService = lambda bot: notes
         mon, notes = fresh("dry")
         i = Interaction(); await cog.run.callback(cog, i); print("  run in preview:", i.log[1][1].replace("\n", " / "), "| posted:", notes.sent[0][0])
@@ -256,7 +315,7 @@ async def main():
         i = Interaction(); await cog.run.callback(cog, i); print("  run:", i.log[1][1].replace("\n", " / "), "| qBittorrent:", len(Qbt.added))
         i = Interaction(); await cog.run.callback(cog, i); print("  run again the same day:", i.log[1][1])
         MODE["fail"] = True; mon, notes = fresh("true")
-        i = Interaction(); await cog.run.callback(cog, i); print("  run while Last.fm fails:", i.log[1][1])
+        i = Interaction(); await cog.run.callback(cog, i); print("  run while ListenBrainz fails:", i.log[1][1])
         MODE["fail"] = False
         print("  empty picks:", MC.picks_text([], time.time(), "dry", 5, 10 * GIB).replace("\n", " / "))
     finally:

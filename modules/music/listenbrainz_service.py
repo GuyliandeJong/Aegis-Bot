@@ -31,6 +31,8 @@ import os
 
 import aiohttp
 
+from utils.logger import logger
+
 
 class ListenBrainzError(Exception):
     """A request failed; the message is suitable for showing in Discord."""
@@ -112,6 +114,11 @@ class ListenBrainzService:
                         raise ListenBrainzError(f"ListenBrainz answered HTTP {response.status}.")
 
                     if "html" in (response.content_type or "").lower():
+                        # Which call was challenged, for the log (never the token).
+                        logger.warning(
+                            "[ListenBrainz] A browser check came back for %s %s (HTTP %s).",
+                            response.url.host, response.url.path, response.status,
+                        )
                         raise ListenBrainzError(
                             "ListenBrainz answered with a web page (a browser check) instead of data. "
                             "It may be blocking this server's address; try again later."

@@ -213,9 +213,17 @@ async def main():
         except ListenBrainzError as ex: print("  server error:", ex, "| the token in it:", "secretkey123" in str(ex))
         MODE["fail"] = False
         MODE["challenge"] = True
+        import logging
+        from utils.logger import logger as app_logger
+        class Catch(logging.Handler):
+            def __init__(self): super().__init__(); self.lines = []
+            def emit(self, record): self.lines.append(record.getMessage())
+        catch = Catch(); app_logger.addHandler(catch); was = app_logger.level; app_logger.setLevel(logging.WARNING)
         try: await service.similar("r1")
         except ListenBrainzError as ex: print("  browser check:", ex)
+        app_logger.removeHandler(catch); app_logger.setLevel(was)
         MODE["challenge"] = False
+        print("  logged which call:", [line for line in catch.lines if "browser check" in line][0].split("] ", 1)[1].replace(f"127.0.0.1", "host"), "| the token in the log:", any("secretkey123" in line for line in catch.lines))
         print("  identifies itself:", "Aegis-Bot" in ListenBrainzService.USER_AGENT, "| the repository in it:", "github.com" in ListenBrainzService.USER_AGENT)
         os.environ["LISTENBRAINZ_TOKEN"] = "wrongtoken"
         try: await ListenBrainzService().top_albums("s5")

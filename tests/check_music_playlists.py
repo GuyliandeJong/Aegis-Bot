@@ -66,7 +66,16 @@ SIMILAR = {
 ALL_TIME = [{"artist_name": "Solar Fields", "artist_mbid": "sf", "listen_count": 90}, {"artist_name": "Carbon Based Lifeforms", "artist_mbid": "cbl", "listen_count": 60}, {"artist_name": "Aphex Twin", "listen_count": 40}, {"artist_name": "Tycho", "artist_mbid": "ty", "listen_count": 30}]
 
 
+def challenged(request):
+    """The real API answers a client without its own User-Agent with a web page."""
+    if "Aegis-Bot" not in request.headers.get("User-Agent", ""):
+        return web.Response(text="<html><title>Verifying your browser</title></html>", content_type="text/html")
+    return None
+
+
 async def listens(request):
+    if (page := challenged(request)) is not None:
+        return page
     LOG.append(("listens", request.match_info["user"], request.query.get("count"), request.headers.get("Authorization")))
     if MODE["lb_fail"]: return web.Response(status=500)
     items = LISTENS if request.match_info["user"] == "listener" else []

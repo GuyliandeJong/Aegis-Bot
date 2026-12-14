@@ -44,7 +44,19 @@ def group(name, kind, plays):
     return {"release_group": {"name": name, "type": kind}, "total_listen_count": plays}
 
 
+CHALLENGE = "<!DOCTYPE html><html><head><title>Verifying your browser</title></head><body>Checking...</body></html>"
+
+
+def challenged(request):
+    """The real API answers a client without its own User-Agent with a web page."""
+    if MODE.get("challenge") or "Aegis-Bot" not in request.headers.get("User-Agent", ""):
+        return web.Response(text=CHALLENGE, content_type="text/html")
+    return None
+
+
 async def stats(request):
+    if (page := challenged(request)) is not None:
+        return page
     SEEN.append((request.path, dict(request.query), request.headers.get("Authorization")))
     if request.headers.get("Authorization") != "Token secretkey123":
         return web.json_response({"code": 401, "error": "bad token"}, status=401)
@@ -62,6 +74,8 @@ async def stats(request):
 
 
 async def similar(request):
+    if (page := challenged(request)) is not None:
+        return page
     SEEN.append((request.path, dict(request.query), request.headers.get("Authorization")))
     if MODE["fail"]:
         return web.json_response({"error": "down"}, status=503)
@@ -86,6 +100,8 @@ async def similar(request):
 
 
 async def popularity(request):
+    if (page := challenged(request)) is not None:
+        return page
     SEEN.append((request.path, dict(request.query), request.headers.get("Authorization")))
     if request.headers.get("Authorization") != "Token secretkey123":
         return web.json_response({"code": 401, "error": "Due to bad actors you need a token"}, status=401)
@@ -196,6 +212,11 @@ async def main():
         try: await service.similar("r1")
         except ListenBrainzError as ex: print("  server error:", ex, "| the token in it:", "secretkey123" in str(ex))
         MODE["fail"] = False
+        MODE["challenge"] = True
+        try: await service.similar("r1")
+        except ListenBrainzError as ex: print("  browser check:", ex)
+        MODE["challenge"] = False
+        print("  identifies itself:", "Aegis-Bot" in ListenBrainzService.USER_AGENT, "| the repository in it:", "github.com" in ListenBrainzService.USER_AGENT)
         os.environ["LISTENBRAINZ_TOKEN"] = "wrongtoken"
         try: await ListenBrainzService().top_albums("s5")
         except ListenBrainzError as ex: print("  refused token:", ex, "| the token in it:", "wrongtoken" in str(ex))

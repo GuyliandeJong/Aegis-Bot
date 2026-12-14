@@ -69,6 +69,10 @@ class ListenBrainzService:
     # Be gentle: these are shared, volunteer-run servers.
     PAUSE = 0.5
 
+    # MetaBrainz asks clients to identify themselves. Without a User-Agent the
+    # API answered with a "Verifying your browser" web page instead of data.
+    USER_AGENT = "Aegis-Bot/1.0 (self-hosted Discord bot; https://github.com/GuyliandeJong/Aegis-Bot)"
+
     def __init__(self) -> None:
         self.user = _env("LISTENBRAINZ_USER")
         self.token = _env("LISTENBRAINZ_TOKEN")
@@ -83,7 +87,11 @@ class ListenBrainzService:
         if self.PAUSE:
             await asyncio.sleep(self.PAUSE)
 
-        headers = {"Accept": "application/json", "Authorization": f"Token {self.token}"}
+        headers = {
+            "Accept": "application/json",
+            "Authorization": f"Token {self.token}",
+            "User-Agent": self.USER_AGENT,
+        }
 
         try:
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30)) as session:
@@ -102,6 +110,12 @@ class ListenBrainzService:
 
                     if response.status != 200:
                         raise ListenBrainzError(f"ListenBrainz answered HTTP {response.status}.")
+
+                    if "html" in (response.content_type or "").lower():
+                        raise ListenBrainzError(
+                            "ListenBrainz answered with a web page (a browser check) instead of data. "
+                            "It may be blocking this server's address; try again later."
+                        )
 
                     try:
                         return await response.json(content_type=None)

@@ -1833,6 +1833,8 @@ EXPECTED = {
         '  no statistics yet: []',
         '  unknown user: ListenBrainz does not know that user or artist.',
         '  server error: ListenBrainz answered HTTP 503. | the token in it: False',
+        "  browser check: ListenBrainz answered with a web page (a browser check) instead of data. It may be blocking this server's address; try again later.",
+        '  identifies itself: True | the repository in it: True',
         '  refused token: ListenBrainz refused the token (LISTENBRAINZ_TOKEN). | the token in it: False',
         '  unreachable: ListenBrainz could not be reached. | the token in it: False',
         '  without a user, configured: False',

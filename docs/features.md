@@ -518,8 +518,11 @@ artists you play on Tidal but have no music of stay out. With
 `MUSIC_PLAYLISTS_DOWNLOAD=true`, once the mixes are written the bot looks
 for one album of each such artist: the artists you play first, then the
 similar ones, then the rediscover ones, at most
-`MUSIC_PLAYLISTS_DOWNLOAD_ALBUMS` (default 2) per night. It is the same
-download as the discovery and has the same rules: the studio albums
+`MUSIC_PLAYLISTS_DOWNLOAD_ALBUMS` (default 2) per night. It downloads for
+real even when `MUSIC_DISCOVERY=dry`: that setting only makes the weekly
+discovery a preview. It runs inside the nightly mix run, so it does
+nothing while `MUSIC_PLAYLISTS=false`. It is the same download as the
+discovery and has the same rules: the studio albums
 ListenBrainz knows, not live or compilation albums, an album already in the
 Jellyfin library left out, lossless first, one album per release, within
 `MUSIC_DISCOVERY_MAX_ALBUM_GB`, and the same weekly limits

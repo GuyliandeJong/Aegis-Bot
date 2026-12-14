@@ -21,9 +21,10 @@ one Discord server and runs in Docker.
 | idrac | Dell server hardware: temperatures, RAID, power, fans, event log | `/server`, `/idrac`, `/storage`, `/temperature` | `IDRAC_HOST`, `IDRAC_USERNAME`, `IDRAC_PASSWORD` |
 | esxi | ESXi datastores, virtual machines and old snapshots | `/esxi` | `ESXI_HOST`, `ESXI_USERNAME`, `ESXI_PASSWORD` |
 | containers | Docker containers through Portainer: control, restarting the bot, crash alerts, Watchtower updates, images with updates | `/container`, `/bot` | `PORTAINER_URL`, `PORTAINER_API_KEY`, `PORTAINER_ENDPOINT_ID` |
-| torrents | qBittorrent: search (Jackett), add, list, approvals, watchlist, seeding cleanup, VPN check | `/torrent` | `QBITTORRENT_HOST`, `QBITTORRENT_USERNAME`, `QBITTORRENT_PASSWORD` |
-| jellyfin | Jellyfin: movie lookup with watched state, now playing, new content, subtitles, copies between servers | `/jellyfin` | `JELLYFIN_1_URL`, `JELLYFIN_1_API_KEY` |
-| gamevault | GameVault game library: status, search, recent additions, new game alerts, re-indexing, newer versions of your games | `/gamevault` | `GAMEVAULT_URL`, `GAMEVAULT_API_KEY` |
+| torrents | qBittorrent: search (Jackett) with a best-match button for music, add, list, approvals, watchlist, seeding cleanup, VPN check, unreachable and stalled alerts | `/torrent` | `QBITTORRENT_HOST`, `QBITTORRENT_USERNAME`, `QBITTORRENT_PASSWORD` |
+| jellyfin | Jellyfin: movie and album lookup with watched state, now playing, new content, subtitles, copies between servers, daily music mixes | `/jellyfin` | `JELLYFIN_1_URL`, `JELLYFIN_1_API_KEY` |
+| gamevault | GameVault game library: status, search, recent additions, new game alerts, re-indexing, newer versions of your games, packing finished downloads into the library, library audit | `/gamevault` | `GAMEVAULT_URL`, `GAMEVAULT_API_KEY` |
+| music | Music from your ListenBrainz listening: new albums by similar artists, three daily mixes in Jellyfin, albums for artists the mixes lack | `/music` | `LISTENBRAINZ_USER`, `LISTENBRAINZ_TOKEN` |
 | wol | Wake and sleep a computer through GPTWOL | `/wol` | `GPTWOL_HOST`, `GPTWOL_TARGET_IP`, `GPTWOL_TARGET_MAC` |
 | minecraft | Minecraft Java server status, joins, down alerts | `/minecraft` | `MINECRAFT_SERVERS` |
 | uptime | Public URLs answering and their TLS certificates | — | `UPTIME_URLS` |

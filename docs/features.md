@@ -62,11 +62,14 @@ For the Movies, Series and Music categories, `/torrent search` asks every
 configured Jellyfin server before searching for torrents. For Music the
 servers' albums are compared, not their names: the text must hold the
 artist and the album ("Solar Fields Movements"), so an artist alone, or
-an album name alone, goes straight to the torrent search. A year, a bit
-rate or a format word such as FLAC around the names does not count
-against the match, but another album's name does: "Weezer Pinkerton" is
-not the album "Weezer". The hit shows as "Solar Fields — Movements
-(2005)" with the same Search for torrent button.
+an album name alone, goes straight to the torrent search. A year, a unit
+such as 24bit, text in square brackets, a trailing `-GROUP` or a format
+word such as FLAC around the names does not count against the match, but
+any other word does: "Weezer Pinkerton" is not the album "Weezer" and
+"Solar Fields Movements 2" is not "Movements". A name equal to the
+album's own folder name always matches, and when two albums fit the
+closer one is shown. The hit shows as "Solar Fields — Movements (2005)"
+with the same Search for torrent button.
 
 ```text
 /torrent search <title>
@@ -433,7 +436,9 @@ Jackett. It gives you new music without asking for it:
 3. For a candidate the studio albums listened to most on ListenBrainz are
    searched exactly as `/torrent search` does for Music, lossless first.
    Live, greatest hits, remix, tribute and other compilation albums are
-   not looked for.
+   not looked for, and neither is an album already in the primary
+   Jellyfin library (matched by artist and album name, whether or not
+   you ever played it).
 4. A release is only taken when its name holds the artist and the album,
    it is not a discography, someone is seeding it and it states a size
    within `MUSIC_DISCOVERY_MAX_ALBUM_GB` (default 2). It goes into

@@ -18,6 +18,10 @@ ALBUMS = [
     {"Id": "a4", "Name": "Mirrors Edge", "AlbumArtist": "Solar Fields", "ProductionYear": 2008, "Type": "MusicAlbum",
      "AlbumArtists": [{"Name": "Solar Fields"}, {"Name": "Faith No More"}]},
     {"Id": "a5", "Name": "Hits", "AlbumArtist": "Various Artists", "Type": "MusicAlbum"},
+    {"Id": "a7", "Name": "Dive", "AlbumArtist": "Tycho", "ProductionYear": 2011, "Type": "MusicAlbum"},
+    {"Id": "a8", "Name": "Awake", "AlbumArtist": "Tycho", "ProductionYear": 2014, "Type": "MusicAlbum",
+     "Path": "/music/Tycho - Awake (2014) [FLAC 24-96]"},
+    {"Id": "a9", "Name": "Movements II", "AlbumArtist": "Solar Fields", "Type": "MusicAlbum"},
 ]
 SEEN = {"requests": [], "refresh": 0, "listed": 0}
 LATE = {"Id": "a6", "Name": "Earthshine", "AlbumArtist": "Solar Fields", "ProductionYear": 2012, "Type": "MusicAlbum"}
@@ -50,15 +54,19 @@ LF.REFRESH_AGAIN_AFTER = 2
 
 print("== matching text to an album ==")
 CASES = [
-    ("Solar Fields Movements", 0), ("solar fields - movements", 0),
+    ("Solar Fields Movements", 0), ("solar fields - movements", 0), ("Solar Fields Movements 2", 0), ("Solar Fields Movements II", 0),
     ("Solar.Fields.-.Movements.2005.FLAC-GRP", 0), ("Solar Fields - Movements (2005) [FLAC 16-44.1 CD] RIP", 0),
     ("Movements", 0), ("Solar Fields", 0), ("Solar Fields Earthshine", 0),
     ("Weezer Weezer", 1), ("Weezer Pinkerton", 1), ("Taylor Swift 1989", 2), ("Taylor Swift 1989 Taylor's Version", 2),
+    ("Taylor Swift 1989 (Taylor's Version)", 2),
     ("Solar Fields Mirror's Edge", 3), ("Faith No More Mirrors Edge", 3), ("Various Artists Hits", 4),
+    ("Tycho - Dive (2011) [FLAC 24-96] WEB-GRP", 5), ("Tycho.Dive.2011.FLAC-GRP", 5), ("Solar Fields - Movements (2005) FLAC GRP", 0),
+    ("Tycho - Awake (2014) [FLAC 24-96]", 6), ("Awake", 6),
 ]
 for text, index in CASES:
     print(f"  {text!r:56} vs {ALBUMS[index]['Name']!r:12} -> {ML.matches(text, ALBUMS[index])}")
 print("  label:", ML.label(ALBUMS[0]), "|", ML.label({"Name": "Loose"}))
+print("  best of two:", ML.best("Solar Fields Movements II", [ALBUMS[0], ALBUMS[7]])["Name"], "|", ML.best("Solar Fields Movements", [ALBUMS[7], ALBUMS[0]])["Name"], "|", ML.best("Nothing", ALBUMS))
 
 
 async def find(text, category="Music"):

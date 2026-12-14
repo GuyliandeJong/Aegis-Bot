@@ -11,6 +11,8 @@ from discord.utils import escape_markdown
 from config.paths import DATA_DIR
 from config.settings import settings
 from core.base_monitor import BaseMonitor
+from modules.jellyfin import music_library
+from modules.jellyfin.jellyfin_service import JellyfinService
 from modules.music import discovery
 from modules.music.listenbrainz_service import ListenBrainzError, ListenBrainzService
 from modules.torrents.qbittorrent_service import QBittorrentService
@@ -34,7 +36,7 @@ class DiscoveryMonitor(BaseMonitor):
 
     Your most played artists (ListenBrainz, the last three months, only
     those it has an artist id for) are the seeds; their similar artists you have never played are the candidates,
-    and for each the best known studio album is searched for exactly as
+    and an album already in the primary Jellyfin library is left out. For each the best known studio album is searched for exactly as
     `/torrent search` does for Music (lossless first). A release is only
     taken when it is that album, one album and not over the size limit.
 
@@ -174,6 +176,7 @@ class DiscoveryMonitor(BaseMonitor):
             return outcome
 
         have = await self._hashes()
+        owned = await self._owned()
         service = ListenBrainzService()
         target = min(self.PER_RUN, albums_left)
         searches = refused = 0
@@ -194,6 +197,10 @@ class DiscoveryMonitor(BaseMonitor):
             except ListenBrainzError as ex:
                 logger.warning("[MusicDiscovery] %s", ex)
                 continue
+
+            # An album already in the Jellyfin library is not downloaded
+            # again, whether or not it was ever played.
+            albums = [a for a in albums if music_library.best(f"{artist} {a}", owned) is None]
 
             pick = None
 
@@ -262,6 +269,24 @@ class DiscoveryMonitor(BaseMonitor):
         await self._report(outcome)
 
         return outcome
+
+    @staticmethod
+    async def _owned() -> list[dict]:
+        """The albums of the primary Jellyfin library; none when it cannot be read."""
+        service = JellyfinService()
+
+        try:
+            primary = service.primary_server()
+
+            if primary is None:
+                return []
+
+            return await service.list_library(primary.name, "MusicAlbum")
+        except Exception as ex:
+            logger.warning("[MusicDiscovery] The Jellyfin albums could not be read: %s", type(ex).__name__)
+            return []
+        finally:
+            await service.close()
 
     async def _candidates(self, now: float) -> list[dict]:
         """New artists similar to what is played, best first."""

@@ -272,6 +272,11 @@ async def main():
         Qbt.existing.append("aaaa1111")
         out = await mon.run()
         print("  already in qBittorrent:", [p["artist"] for p in out["added"]], "| Sigur Rós added twice:", sum(1 for m in Qbt.added if "aaaa1111" in m[0]))
+        mon, notes = fresh("true"); Searcher.searched.clear()
+        async def owned(): return [{"Name": "Ágætis byrjun", "AlbumArtist": "Sigur Rós", "Id": "j1"}]
+        mon._owned = owned
+        out = await mon.run()
+        print("  already in Jellyfin:", [p["artist"] for p in out["added"]], "| searched for it:", any("Ágætis" in q for q, _ in Searcher.searched))
         mon, notes = fresh("true"); Qbt.fail = True
         out = await mon.run()
         print("  qBittorrent refuses:", out["added"], "|", out["note"], "| recorded:", mon.state["picked"])

@@ -374,11 +374,9 @@ class JellyfinService:
         album is listed and compared here (see music_library).
         """
         albums = await self.list_library(server.name, "MusicAlbum")
+        album = music_library.best(text, albums)
 
-        for album in albums:
-            if not music_library.matches(text, album):
-                continue
-
+        if album is not None:
             return {
                 "server": server.name,
                 "primary": server.primary,

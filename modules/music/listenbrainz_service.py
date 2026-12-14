@@ -38,6 +38,10 @@ class ListenBrainzError(Exception):
     """A request failed; the message is suitable for showing in Discord."""
 
 
+class ListenBrainzChallenge(ListenBrainzError):
+    """ListenBrainz answered with a browser-check web page instead of data."""
+
+
 def _env(name: str) -> str:
     return os.getenv(name, "").strip()
 
@@ -75,6 +79,11 @@ class ListenBrainzService:
     # API answered with a "Verifying your browser" web page instead of data.
     USER_AGENT = "Aegis-Bot/1.0 (self-hosted Discord bot; https://github.com/GuyliandeJong/Aegis-Bot)"
 
+    # The browser check comes and goes: the same request is answered with data
+    # a minute later. A request that gets it is tried again after these waits
+    # (seconds); when the last try fails too, the error is raised.
+    CHALLENGE_WAITS = (5, 20)
+
     def __init__(self) -> None:
         self.user = _env("LISTENBRAINZ_USER")
         self.token = _env("LISTENBRAINZ_TOKEN")
@@ -88,6 +97,18 @@ class ListenBrainzService:
         """The decoded JSON of a GET, or None for HTTP 204."""
         if self.PAUSE:
             await asyncio.sleep(self.PAUSE)
+
+        for wait in self.CHALLENGE_WAITS:
+            try:
+                return await self._request(url, **params)
+            except ListenBrainzChallenge:
+                logger.warning("[ListenBrainz] Trying again in %s s.", wait)
+                await asyncio.sleep(wait)
+
+        return await self._request(url, **params)
+
+    async def _request(self, url: str, **params):
+        """One GET: the decoded JSON, or None for HTTP 204."""
 
         headers = {
             "Accept": "application/json",
@@ -119,7 +140,7 @@ class ListenBrainzService:
                             "[ListenBrainz] A browser check came back for %s %s (HTTP %s).",
                             response.url.host, response.url.path, response.status,
                         )
-                        raise ListenBrainzError(
+                        raise ListenBrainzChallenge(
                             "ListenBrainz answered with a web page (a browser check) instead of data. "
                             "It may be blocking this server's address; try again later."
                         )

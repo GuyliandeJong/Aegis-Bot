@@ -463,6 +463,10 @@ artists you play that it is based on. A weekly limit that is reached ends
 the run quietly; an artist for which no matching release is found is not
 tried again for 30 days; a torrent already in qBittorrent is not added
 twice. If ListenBrainz does not answer the run is tried again in an hour.
+ListenBrainz sometimes answers a request with a web page (a browser check)
+instead of data, and answers the same request normally a moment later. The
+bot tries such a request three times, after 5 and 20 seconds, and the log
+names the call that got the page.
 
 `/music picks` shows the recent picks and what is left of the week;
 `/music run` (administrators) picks now, in the current mode. What the

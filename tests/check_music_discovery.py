@@ -24,6 +24,7 @@ import isolate  # state files go to a temporary folder
 DM.DiscoveryMonitor.STATE_FILE = isolate.DATA / "music.json"
 DM.DiscoveryMonitor.PAUSE = 0
 ListenBrainzService.PAUSE = 0
+ListenBrainzService.CHALLENGE_WAITS = (0, 0)
 ListenBrainzService.API = f"http://127.0.0.1:{PORT}/1"
 ListenBrainzService.LABS = f"http://127.0.0.1:{PORT}/labs"
 
@@ -49,6 +50,10 @@ CHALLENGE = "<!DOCTYPE html><html><head><title>Verifying your browser</title></h
 
 def challenged(request):
     """The real API answers a client without its own User-Agent with a web page."""
+    MODE["asked"] = MODE.get("asked", 0) + 1
+    if MODE.get("times", 0) > 0:
+        MODE["times"] -= 1
+        return web.Response(text=CHALLENGE, content_type="text/html")
     if MODE.get("challenge") or "Aegis-Bot" not in request.headers.get("User-Agent", ""):
         return web.Response(text=CHALLENGE, content_type="text/html")
     return None
@@ -212,16 +217,19 @@ async def main():
         try: await service.similar("r1")
         except ListenBrainzError as ex: print("  server error:", ex, "| the token in it:", "secretkey123" in str(ex))
         MODE["fail"] = False
-        MODE["challenge"] = True
+        MODE["times"] = 2; MODE["asked"] = 0
+        print("  browser check twice, then data:", [a["name"] for a in (await service.similar("r1"))[:2]], "| requests:", MODE["asked"])
+        MODE["asked"] = 0; MODE["challenge"] = True
         import logging
         from utils.logger import logger as app_logger
         class Catch(logging.Handler):
             def __init__(self): super().__init__(); self.lines = []
             def emit(self, record): self.lines.append(record.getMessage())
-        catch = Catch(); app_logger.addHandler(catch); was = app_logger.level; app_logger.setLevel(logging.WARNING)
+        catch = Catch(); app_logger.addHandler(catch); was = (app_logger.level, app_logger.propagate); app_logger.setLevel(logging.WARNING); app_logger.propagate = False
         try: await service.similar("r1")
         except ListenBrainzError as ex: print("  browser check:", ex)
-        app_logger.removeHandler(catch); app_logger.setLevel(was)
+        app_logger.removeHandler(catch); app_logger.setLevel(was[0]); app_logger.propagate = was[1]
+        print("  browser check every time: tried", MODE["asked"], "times")
         MODE["challenge"] = False
         print("  logged which call:", [line for line in catch.lines if "browser check" in line][0].split("] ", 1)[1].replace(f"127.0.0.1", "host"), "| the token in the log:", any("secretkey123" in line for line in catch.lines))
         print("  identifies itself:", "Aegis-Bot" in ListenBrainzService.USER_AGENT, "| the repository in it:", "github.com" in ListenBrainzService.USER_AGENT)

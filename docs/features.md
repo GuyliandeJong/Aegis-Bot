@@ -438,7 +438,8 @@ Jackett. It gives you new music without asking for it:
    Live, greatest hits, remix, tribute and other compilation albums are
    not looked for, and neither is an album already in the primary
    Jellyfin library (matched by artist and album name, whether or not
-   you ever played it).
+   you ever played it). A release naming another edition, such as
+   "Deluxe" or "Expanded", is not counted as the album you own.
 4. A release is only taken when its name holds the artist and the album,
    it is not a discography, someone is seeding it and it states a size
    within `MUSIC_DISCOVERY_MAX_ALBUM_GB` (default 2). It goes into

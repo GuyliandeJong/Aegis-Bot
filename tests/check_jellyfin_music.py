@@ -65,6 +65,13 @@ CASES = [
 ]
 for text, index in CASES:
     print(f"  {text!r:56} vs {ALBUMS[index]['Name']!r:12} -> {ML.matches(text, ALBUMS[index])}")
+STANDARD = {"Name": "AfterLife", "AlbumArtist": "Five Finger Death Punch", "Type": "MusicAlbum"}
+DELUXE = {"Name": "AfterLife (Deluxe)", "AlbumArtist": "Five Finger Death Punch", "Type": "MusicAlbum"}
+PLAIN = "Five Finger Death Punch AfterLife (2022) [24Bit 48kHz] FLAC [PMEDIA]"
+BIGGER = "Five Finger Death Punch AfterLife (Deluxe) (2024) [24Bit 48kHz] FLAC [PMEDIA]"
+print("  editions: plain vs standard", ML.matches(PLAIN, STANDARD), "| plain vs deluxe", ML.matches(PLAIN, DELUXE),
+      "| deluxe vs standard", ML.matches(BIGGER, STANDARD), "| deluxe vs deluxe", ML.matches(BIGGER, DELUXE),
+      "| best of both:", ML.best(BIGGER, [STANDARD, DELUXE])["Name"], "|", ML.best(PLAIN, [DELUXE, STANDARD])["Name"])
 print("  label:", ML.label(ALBUMS[0]), "|", ML.label({"Name": "Loose"}))
 print("  best of two:", ML.best("Solar Fields Movements II", [ALBUMS[0], ALBUMS[7]])["Name"], "|", ML.best("Solar Fields Movements", [ALBUMS[7], ALBUMS[0]])["Name"], "|", ML.best("Nothing", ALBUMS))
 

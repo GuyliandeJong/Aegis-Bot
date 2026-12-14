@@ -24,6 +24,13 @@ NOISE = {
     "remastered", "remaster", "mqa", "v0", "v2", "cbr", "vbr", "discography",
 }
 
+# Words that make a release another edition of an album. "Album (Deluxe)" is
+# not the album you own when only "Album" is in the library.
+EDITIONS = {
+    "deluxe", "expanded", "anniversary", "special", "collectors", "collector", "limited",
+    "extended", "super", "ultimate", "platinum", "legacy", "redux", "reissue",
+}
+
 YEAR = re.compile(r"(?:19|20)\d{2}")
 
 # "24bit", "96khz", "320kbps".
@@ -63,6 +70,11 @@ def score(text: str, album: dict) -> float:
         return 0.0
 
     shown = set(tokens(GROUP.sub("", BRACKETS.sub(" ", text))))
+
+    # The text names an edition the album is not.
+    if (shown & EDITIONS) - name:
+        return 0.0
+
     best = 0.0
 
     for artist in artists_of(album):

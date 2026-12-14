@@ -105,6 +105,7 @@ EXPECTED = {
         "  'Solar Fields - Movements (2005) FLAC GRP'               vs 'Movements'  -> False",
         "  'Tycho - Awake (2014) [FLAC 24-96]'                      vs 'Awake'      -> True",
         "  'Awake'                                                  vs 'Awake'      -> False",
+        '  editions: plain vs standard True | plain vs deluxe False | deluxe vs standard False | deluxe vs deluxe True | best of both: AfterLife (Deluxe) | AfterLife',
         '  label: Solar Fields — Movements | Loose',
         '  best of two: Movements II | Movements | None',
         "  'Solar Fields Movements'   -> [('Home', 'Solar Fields — Movements', 2005, 'MusicAlbum')]",

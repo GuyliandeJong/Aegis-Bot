@@ -34,7 +34,7 @@ from discord.ext import commands
 import time
 from pathlib import Path
 
-from modules.gamevault import audit, repackage, repackage_monitor, tracking, update_engine, update_monitor
+from modules.gamevault import archive_versions, audit, repackage, repackage_monitor, tracking, update_engine, update_monitor
 from modules.gamevault.gamevault_service import GameVaultError, GameVaultService
 from modules.gamevault.update_view import UpdatesView, describe
 from modules.torrents import pc_library
@@ -183,6 +183,52 @@ def audit_report(result: dict, games_dir: str, files: int) -> str:
 
     if not found:
         out.append("Nothing to report: every archive has a type tag and a version, and none is there twice.")
+
+    return "\n".join(out).rstrip()
+
+
+VERSIONS_CAP = 60
+
+
+def versions_report(rows: list[dict], games_dir: str, total: int) -> str:
+    """
+    The real version found inside each archive that has none in its name, with
+    the name it would get. rows: {"path", "hints", "readable"}.
+    """
+    found = [r for r in rows if r["hints"]]
+    unread = [r for r in rows if not r["readable"]]
+    empty = [r for r in rows if r["readable"] and not r["hints"]]
+    out = [
+        f"Versions found inside the archives: {len(found)} of {len(rows)} looked at"
+        + (f" (the first {VERSIONS_CAP} of {total}; run it again after renaming)." if total > len(rows) else ".")
+        + " Nothing was changed.",
+        "",
+    ]
+
+    for row in found:
+        name = os.path.basename(row["path"])
+        best = row["hints"][0]
+        out.append(os.path.relpath(row["path"], games_dir))
+        out.append(f"  found {best['label']} in \"{best['where']}\"")
+
+        if len(row["hints"]) > 1:
+            others = ", ".join(f"{h['label']} (\"{h['where']}\")" for h in row["hints"][1:4])
+            out.append(f"  also: {others}")
+
+        out.append(f"  rename to: {archive_versions.suggest(name, best['tag'])}")
+        out.append("")
+
+    for title, rest in (
+        ("No version in the names inside (look it up by hand)", empty),
+        ("Could not be read (7-Zip missing, damaged, or too slow)", unread),
+    ):
+        if rest:
+            out.append(f"{title}: {len(rest)}")
+            out += [f"- {os.path.relpath(r['path'], games_dir)}" for r in rest]
+            out.append("")
+
+    if not rows:
+        out.append("Every archive has a version in its name.")
 
     return "\n".join(out).rstrip()
 
@@ -979,6 +1025,48 @@ class GameVaultCog(commands.Cog):
             await interaction.followup.send(
                 f"{head}\nThe list is long, so it is attached.",
                 file=discord.File(io.BytesIO(text.encode("utf-8")), filename="library-audit.txt"),
+                ephemeral=True,
+            )
+            return
+
+        await interaction.followup.send(text, ephemeral=True)
+
+    @gamevault.command(
+        name="versions",
+        description="Look inside archives that have no version in the name for the real one.",
+    )
+    @guarded
+    async def versions(self, interaction: discord.Interaction):
+        if not await self._admin_only(interaction):
+            return
+
+        games_dir = os.getenv("PC_GAMES_DIR", "").strip()
+
+        if not games_dir:
+            await interaction.response.send_message("PC_GAMES_DIR is not set (see the docs).", ephemeral=True)
+            return
+
+        await interaction.response.defer(ephemeral=True)
+
+        def work():
+            scanned = audit.scan(games_dir)
+            missing = audit.audit(scanned)["unversioned"]
+            rows = []
+
+            for path in missing[:VERSIONS_CAP]:
+                names = archive_versions.member_names(path)
+                rows.append({"path": path, "readable": names is not None, "hints": archive_versions.hints(names or [])})
+
+            return rows, len(missing)
+
+        rows, total = await asyncio.to_thread(work)
+        text = versions_report(rows, games_dir, total)
+
+        if len(text) > 1800:
+            head = text.splitlines()[0]
+            await interaction.followup.send(
+                f"{head}\nThe list is long, so it is attached.",
+                file=discord.File(io.BytesIO(text.encode("utf-8")), filename="versions-found.txt"),
                 ephemeral=True,
             )
             return

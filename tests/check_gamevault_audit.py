@@ -55,6 +55,10 @@ async def main():
     make("Windows/No Tag/No Tag (v1.0.5).7z")
     make("Windows/No Version/No Version (W_P).7z")
     make("Windows/Placeholder/Placeholder (v1.0.0) (W_P).7z")
+    make("Windows/Build Label/Build Label (v21737428) (W_P).7z")
+    make("Windows/Odd Label/Odd Label (v20240321-110145-gentle-wolf) (W_S).7z")
+    make("Windows/Two Labels/Two Labels (v21737428) (W_P).7z")
+    make("_updates/Two Labels/Two Labels (v21737500) (W_P).7z")
     make("Windows/Busy/Busy (v1.0.1) (W_P).7z.partial")
     make("Linux/Tux/Tux (v2.0.1) (L_P).tar")
     make("Windows/Notes/readme.txt")
@@ -70,6 +74,7 @@ async def main():
     print("  a folder that does not exist:", audit.scan(str(GAMES / "nope")))
     print("  type tags:", audit.kind("A (v1) (W_P).7z"), audit.kind("A (v1) (L_SW).7z"), audit.kind("A (v1).7z"))
     print("  the same game, a different version:", audit.title_key("Hades II (v1.2.0) (W_P).7z") == audit.title_key("Hades II (v1.3.0) (W_P).7z"))
+    print("  labels:", audit.label("A (v21737428) (W_P).7z"), "|", audit.label("A (v1.0.0) (W_P).7z"), "|", audit.label("A (v1.0) (W_P).7z"), "|", audit.label("A (W_P).7z"))
     print("  the same title, another type tag:", audit.title_key("Hades II (v1.2.0) (W_P).7z") == audit.title_key("Hades II (v1.2.0) (W_S).7z"))
 
     print("== the audit ==")

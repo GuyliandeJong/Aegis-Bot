@@ -23,6 +23,10 @@ DEPTH = 3
 
 TYPE_TAG = re.compile(r"\(([WL])_[A-Z]+\)")
 TAGS = re.compile(r"\([^)]*\)")
+LABEL = re.compile(r"\(v([^)]+)\)")
+
+# What a packed game is named when nobody knew the version.
+PLACEHOLDER_LABELS = {"1", "1.0", "1.0.0"}
 
 
 def scan(games_dir: str) -> dict:
@@ -87,8 +91,25 @@ def title_key(name: str) -> str:
     return f"{pc_library.normalise(title)}|{kind(name) or ''}"
 
 
+def label(name: str) -> str | None:
+    """
+    The text of a "(v...)" in a name that says something: "21737428" in
+    "(v21737428)", but nothing for the placeholders "(v1.0)" and "(v1.0.0)".
+    Not every release has dotted numbers: some are a build or a date.
+    """
+    match = LABEL.search(name)
+
+    if not match or match.group(1).strip().lower() in PLACEHOLDER_LABELS:
+        return None
+
+    return match.group(1).strip()
+
+
 def version_key(name: str) -> tuple | None:
-    """The version, else the build, a name carries; None when it has neither."""
+    """
+    The version, else the build, else a "(v...)" label a name carries; None
+    when it has none of them.
+    """
     found, builds = versions.versions_in(name)
     real = [v for v in found if v not in versions.PLACEHOLDERS]
 
@@ -98,7 +119,9 @@ def version_key(name: str) -> tuple | None:
     if builds:
         return ("b", max(builds))
 
-    return None
+    text = label(name)
+
+    return ("l", text.lower()) if text else None
 
 
 def audit(scanned: dict) -> dict:

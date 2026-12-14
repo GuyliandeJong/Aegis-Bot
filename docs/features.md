@@ -1199,12 +1199,27 @@ reports what does not follow the naming convention
 the same version in more than one file (also across folders), a lower
 version next to a higher one (the files `GAMEVAULT_REPACKAGE_DELETE_OLD`
 would remove), archives with no type tag, archives with no real version
-(none, or a placeholder such as `v1.0.0`), left-over `.partial` files (a
+(none, or a placeholder such as `v1.0.0`; a build or date label such as
+`(v21737428)` counts as a version), left-over `.partial` files (a
 pack that is running shows up here too) and empty folders. Only the
 archive types GameVault reads (`.7z`, `.zip`, `.tar`, `.rar`, `.iso`) are
 looked at; hidden entries, symlinks and other files are ignored. It only
 reads: nothing is renamed or removed, and a long list is attached as
 `library-audit.txt`.
+
+**Versions inside the archives.** `/gamevault versions` (administrators;
+needs `PC_GAMES_DIR`) takes the archives the audit lists as having no real
+version in the name and reads the list of names inside each one, never the
+files. A packed game keeps the folder it was downloaded in, which is usually
+the release name (`Armored.Core.VI.v1.07.1-GROUP`), and a GOG setup file
+carries the version too. For each archive it shows the version found, as
+written, the name it came from, and the file name it would get with that
+version, for you to apply by hand; the bot cannot rename in the games
+folder. Archives that name no version inside, or that cannot be read
+(`.7z` needs 7-Zip in the image), are listed apart. At most 60 archives are
+looked at per run; run it again after renaming. A folder like
+`Prodeus [FitGirl Repack]` carries no version, so those stay for you to
+look up.
 
 **Packing window.** `GAMEVAULT_REPACKAGE_WINDOW` (for example
 `02:00-04:00`, in the container's time zone, so set `TZ`; empty means any

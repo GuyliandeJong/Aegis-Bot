@@ -59,6 +59,20 @@ def owned(wanted: list[dict], library: Library) -> list[dict]:
     return found
 
 
+def missing(wanted: list[dict], library: Library) -> list[dict]:
+    """The artists in `wanted` the library does not have, in order, each once."""
+    found, seen = [], set()
+
+    for entry in wanted:
+        key = normalise(entry.get("name") or "")
+
+        if key and key not in seen and library.find(entry.get("name") or "", entry.get("mbid") or "") is None:
+            seen.add(key)
+            found.append(entry)
+
+    return found
+
+
 def interleave(pools: list[list[dict]], size: int, per_artist: int = PER_ARTIST, rng: random.Random | None = None) -> list[dict]:
     """
     One track from each artist in turn (no artist more than `per_artist`
@@ -114,7 +128,10 @@ def similar_wanted(similar: dict[str, list[dict]], weights: dict[str, float], sk
                 continue
 
             value = float(row.get("match") or 0) * float(weights.get(seed, 1.0))
-            entry = scored.setdefault(key, {"name": row["name"], "mbid": row.get("mbid") or "", "score": 0.0})
+            entry = scored.setdefault(key, {"name": row["name"], "mbid": row.get("mbid") or "", "score": 0.0, "because": []})
             entry["score"] += value
+
+            if seed not in entry["because"]:
+                entry["because"].append(seed)
 
     return sorted(scored.values(), key=lambda e: -e["score"])

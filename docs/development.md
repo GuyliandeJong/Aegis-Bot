@@ -316,6 +316,10 @@ there when it gets such a check.
   `userId`. The latest listens come from `/1/user/<u>/listens`. State is in
   `data/music_playlists_state.json`. Checked against a fake ListenBrainz and
   Jellyfin only.
+  The mixes' downloads go through `DiscoveryMonitor.fetch()`, which shares
+  `_download()` with the discovery run, so one weekly limit, one record of
+  picks (`data/music_discovery_state.json`) and one set of release checks
+  cover both.
 - `modules/minecraft/minecraft_service.py` speaks the Minecraft Java Edition
   Server List Ping with asyncio streams (no library): handshake with
   next state 1, status request, then ping/pong for the latency (the

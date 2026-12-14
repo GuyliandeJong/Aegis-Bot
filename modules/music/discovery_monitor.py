@@ -149,7 +149,6 @@ class DiscoveryMonitor(BaseMonitor):
 
         weekly_albums = _int("MUSIC_DISCOVERY_WEEKLY_ALBUMS", 5)
         weekly_bytes = _int("MUSIC_DISCOVERY_WEEKLY_GB", 10) * GIB
-        max_bytes = max(1, _int("MUSIC_DISCOVERY_MAX_ALBUM_GB", 2, 1)) * GIB
         albums_left, bytes_left = discovery.room(self.state["picked"], now, weekly_albums, weekly_bytes)
 
         if albums_left <= 0 or bytes_left <= 0:
@@ -175,10 +174,54 @@ class DiscoveryMonitor(BaseMonitor):
             outcome["note"] = "No new artists to pick from yet (not enough listening, or nothing similar is new to you)."
             return outcome
 
+        return await self._download(found, mode, now, self.PER_RUN, outcome, searcher)
+
+    async def fetch(self, found: list[dict], per_run: int = PER_RUN) -> dict:
+        """
+        Download an album for each artist in `found` ([{"name", "mbid",
+        "because"}], best first), within the same weekly limits as the
+        discovery and with the same checks. Used by the daily mixes for
+        artists they want but the library lacks. Returns what run() does.
+        """
+        self.load_state()
+        now = self._now()
+        outcome = {"added": [], "would": [], "note": ""}
+        searcher = self._searcher()
+
+        if searcher is None:
+            outcome["note"] = "The torrents module is not running."
+            return outcome
+
+        albums_left, bytes_left = discovery.room(
+            self.state["picked"], now, _int("MUSIC_DISCOVERY_WEEKLY_ALBUMS", 5), _int("MUSIC_DISCOVERY_WEEKLY_GB", 10) * GIB
+        )
+
+        if albums_left <= 0 or bytes_left <= 0:
+            outcome["note"] = "This week's limit is reached."
+            return outcome
+
+        # An artist with nothing found recently is not searched for again.
+        found = [
+            c for c in found
+            if c.get("mbid") and now - float(self.state["skipped"].get(discovery.normalise(c["name"]), 0)) >= self.RETRY
+        ]
+
+        if not found:
+            outcome["note"] = "No artist to look for."
+            return outcome
+
+        return await self._download(found, "true", now, per_run, outcome, searcher)
+
+    async def _download(self, found: list[dict], mode: str, now: float, per_run: int, outcome: dict, searcher) -> dict:
+        """Look for an album of each artist in `found` and add (or, in preview, name) up to `per_run`."""
+        max_bytes = max(1, _int("MUSIC_DISCOVERY_MAX_ALBUM_GB", 2, 1)) * GIB
+        albums_left, bytes_left = discovery.room(
+            self.state["picked"], now, _int("MUSIC_DISCOVERY_WEEKLY_ALBUMS", 5), _int("MUSIC_DISCOVERY_WEEKLY_GB", 10) * GIB
+        )
         have = await self._hashes()
         owned = await self._owned()
         service = ListenBrainzService()
-        target = min(self.PER_RUN, albums_left)
+        target = min(per_run, albums_left)
         searches = refused = 0
 
         for candidate in found:
@@ -269,6 +312,7 @@ class DiscoveryMonitor(BaseMonitor):
         await self._report(outcome)
 
         return outcome
+
 
     @staticmethod
     async def _owned() -> list[dict]:

@@ -78,7 +78,18 @@ def mixes_text(outcome: dict) -> str:
         if mix.get("artists"):
             line += " (" + ", ".join(discord.utils.escape_markdown(a) for a in mix["artists"]) + ")"
 
+        if mix.get("missing"):
+            line += "\n  not in your library: " + ", ".join(discord.utils.escape_markdown(a) for a in mix["missing"])
+
         lines.append(line)
+
+    for pick in outcome.get("downloads") or []:
+        lines.append(
+            f"Downloading **{discord.utils.escape_markdown(pick['artist'])}** — {discord.utils.escape_markdown(pick['album'])}"
+        )
+
+    if outcome.get("download_note") and not outcome.get("downloads"):
+        lines.append(f"No download: {outcome['download_note']}")
 
     if outcome.get("note"):
         lines.append(outcome["note"])

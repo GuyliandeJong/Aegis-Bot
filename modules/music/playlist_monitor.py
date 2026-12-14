@@ -10,6 +10,7 @@ from config.paths import DATA_DIR
 from core.base_monitor import BaseMonitor
 from modules.jellyfin.jellyfin_service import JellyfinDownloadError, JellyfinService
 from modules.music import playlists
+from modules.music.discovery_monitor import DiscoveryMonitor
 from modules.music.listenbrainz_service import ListenBrainzError, ListenBrainzService
 from utils.logger import logger
 
@@ -41,6 +42,12 @@ class PlaylistMonitor(BaseMonitor):
         MUSIC_PLAYLISTS         true or false (default false)
         MUSIC_PLAYLISTS_HOUR    hour of the night to run, 0 to 23 (default 4)
         MUSIC_PLAYLISTS_SIZE    tracks per mix, 10 to 100 (default 30)
+        MUSIC_PLAYLISTS_DOWNLOAD
+                                true: also download an album for artists the
+                                mixes want and the library lacks (default false)
+        MUSIC_PLAYLISTS_DOWNLOAD_ALBUMS
+                                most albums per night, 1 to 5 (default 2); the
+                                weekly limits of the discovery apply as well
     """
 
     STATE_FILE = DATA_DIR / "music_playlists_state.json"
@@ -85,6 +92,10 @@ class PlaylistMonitor(BaseMonitor):
         return os.getenv("MUSIC_PLAYLISTS", "false").strip().lower() in {"1", "true", "yes", "on"}
 
     @staticmethod
+    def downloads() -> bool:
+        return os.getenv("MUSIC_PLAYLISTS_DOWNLOAD", "false").strip().lower() in {"1", "true", "yes", "on"}
+
+    @staticmethod
     def _now() -> datetime:
         return datetime.now()
 
@@ -114,7 +125,7 @@ class PlaylistMonitor(BaseMonitor):
         "mixes": {key: {"name", "tracks", "artists", "note"}}}.
         """
         self.load_state()
-        outcome = {"note": "", "mixes": {}}
+        outcome = {"note": "", "mixes": {}, "downloads": [], "download_note": ""}
         service = JellyfinService()
 
         try:
@@ -182,10 +193,16 @@ class PlaylistMonitor(BaseMonitor):
         }
         size = _int("MUSIC_PLAYLISTS_SIZE", 30, 10, 100)
 
+        wanted_not_owned: list[dict] = []
+
         for key, name in playlists.NAMES.items():
             artists = playlists.owned(wanted[key], library)
-            mix = {"name": name, "tracks": 0, "artists": [], "note": ""}
+            lacking = playlists.missing(wanted[key], library)
+            mix = {"name": name, "tracks": 0, "artists": [], "missing": [a["name"] for a in lacking[:5]], "note": ""}
             outcome["mixes"][key] = mix
+
+            for entry in lacking:
+                wanted_not_owned.append({**entry, "because": entry.get("because") or [entry["name"]]})
 
             if not artists:
                 mix["note"] = "none of the artists is in the library"
@@ -213,6 +230,36 @@ class PlaylistMonitor(BaseMonitor):
             except JellyfinDownloadError as ex:
                 mix["note"] = str(ex)
                 mix["failed"] = True
+
+        if self.downloads() and wanted_not_owned:
+            await self._download(wanted_not_owned, outcome)
+
+    async def _download(self, wanted: list[dict], outcome: dict) -> None:
+        """
+        Download an album for the artists the mixes want and the library
+        lacks: the ones you play first, then the similar ones. Never fails
+        the night; the mixes are already written.
+        """
+        seen, candidates = set(), []
+
+        for entry in wanted:
+            key = playlists.normalise(entry["name"])
+
+            if key not in seen:
+                seen.add(key)
+                candidates.append(entry)
+
+        per_night = _int("MUSIC_PLAYLISTS_DOWNLOAD_ALBUMS", 2, 1, 5)
+
+        try:
+            result = await DiscoveryMonitor(self.notification_service).fetch(candidates[:15], per_night)
+        except Exception as ex:
+            logger.exception("[MusicPlaylists] The downloads failed: %s", ex)
+            outcome["download_note"] = f"The downloads failed ({type(ex).__name__})."
+            return
+
+        outcome["downloads"] = [{"artist": p["artist"], "album": p["album"], "release": p["release"]} for p in result["added"]]
+        outcome["download_note"] = result["note"]
 
     async def _similar(self, lb: ListenBrainzService, mine: list[dict], known: set[str]) -> list[dict]:
         seeds = [a for a in mine if a.get("mbid")][: self.SIMILAR_SEEDS]

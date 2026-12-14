@@ -508,7 +508,28 @@ them now and lists what each got.
 MUSIC_PLAYLISTS=false          # true turns the nightly run on
 MUSIC_PLAYLISTS_HOUR=4
 MUSIC_PLAYLISTS_SIZE=30
+MUSIC_PLAYLISTS_DOWNLOAD=false # true also downloads albums for artists you lack
+MUSIC_PLAYLISTS_DOWNLOAD_ALBUMS=2
 ```
+
+**Downloading what the mixes lack.** The mixes only hold what you own, so
+artists you play on Tidal but have no music of stay out. With
+`MUSIC_PLAYLISTS_DOWNLOAD=true`, once the mixes are written the bot looks
+for one album of each such artist: the artists you play first, then the
+similar ones, then the rediscover ones, at most
+`MUSIC_PLAYLISTS_DOWNLOAD_ALBUMS` (default 2) per night. It is the same
+download as the discovery and has the same rules: the studio albums
+ListenBrainz knows, not live or compilation albums, an album already in the
+Jellyfin library left out, lossless first, one album per release, within
+`MUSIC_DISCOVERY_MAX_ALBUM_GB`, and the same weekly limits
+(`MUSIC_DISCOVERY_WEEKLY_ALBUMS` and `_GB`, which the discovery's own
+downloads count against too). An artist without a MusicBrainz id in
+ListenBrainz cannot be looked up and is skipped. The download is an album,
+not a single song, because torrents carry albums. Each album is announced
+with "New Music Picked" and, once it is in the library, "Now in Jellyfin";
+it joins the mixes from the next night. A download that fails never stops the
+mixes. `/music mixes` lists the artists each mix lacks and the albums it
+started.
 
 The mixes need listening on ListenBrainz and music you own: artists you
 only stream (Tidal) are not in the library and cannot be in a mix, so the

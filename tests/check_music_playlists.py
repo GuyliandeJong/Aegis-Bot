@@ -24,17 +24,19 @@ os.environ.update(
 )
 
 from modules.jellyfin.jellyfin_service import JellyfinService
-from modules.music import playlist_monitor as PM, playlists as P
+from modules.music import discovery_monitor as DM, playlist_monitor as PM, playlists as P
 from modules.music.listenbrainz_service import ListenBrainzService
 import modules.music.commands.music as MC
 import isolate  # state files go to a temporary folder
 
 PM.PlaylistMonitor.STATE_FILE = isolate.DATA / "playlists.json"
+DM.DiscoveryMonitor.STATE_FILE = isolate.DATA / "music.json"
+DM.DiscoveryMonitor.PAUSE = 0
 ListenBrainzService.PAUSE = 0
 ListenBrainzService.API = f"http://127.0.0.1:{PORT}/1"
 ListenBrainzService.LABS = f"http://127.0.0.1:{PORT}/labs"
 
-MODE = {"few": False, "lb_fail": False, "create_fail": False}
+MODE = {"few": False, "lb_fail": False, "create_fail": False, "owned": False}
 PLAYLISTS = {}     # id -> {"name", "owner", "entries": [(entry id, item id)]}
 LOG = []
 COUNTER = [0]
@@ -79,6 +81,48 @@ async def similar(request):
     return web.json_response(SIMILAR.get(request.query["artist_mbids"], []))
 
 
+async def popularity(request):
+    albums = {"no": "Silence", "ub": "Echoes", "boc": "Geogaddi"}
+    name = albums.get(request.match_info["mbid"])
+    return web.json_response([{"release_group": {"name": name, "type": "Album"}, "total_listen_count": 50}] if name else [])
+
+
+def release(title, info_hash):
+    return {"title": title, "size": 400 * 1024 ** 2, "seeders": 5, "info_hash": info_hash, "magnet": f"magnet:?xt=urn:btih:{info_hash}"}
+
+
+RESULTS = {"Nobody Owns Silence": [release("Nobody Owns - Silence (2020) [FLAC]", "aaaa1111")], "Unowned Band Echoes": [release("Unowned Band - Echoes (2018) FLAC", "bbbb2222")]}
+
+
+class Searcher:
+    searched = []
+    async def _find_torrents(self, query, category):
+        Searcher.searched.append(query)
+        return list(RESULTS.get(query, [])), {}, query, False
+
+
+class Notes:
+    def __init__(self, torrents=True):
+        self.sent = []
+        self.bot = types.SimpleNamespace(get_cog=lambda name: Searcher() if name == "Torrent" and torrents else None)
+    async def info(self, title, description, **k): self.sent.append((title, description))
+
+
+class Qbt:
+    added = []
+    fail = False
+    async def add_torrent(self, magnet_url, category):
+        if Qbt.fail: return None
+        Qbt.added.append((magnet_url, category))
+        return magnet_url.split("btih:")[1][:8]
+    async def get_torrents(self, **k): return []
+    async def close(self): pass
+
+
+DM.QBittorrentService = Qbt
+DM.remember = lambda h, user: None
+
+
 async def users(request):
     return web.json_response([{"Name": "Guylian", "Id": "u1"}, {"Name": "Other", "Id": "u2"}])
 
@@ -89,6 +133,8 @@ async def artists(request):
 
 async def items(request):
     q = request.query
+    if q.get("IncludeItemTypes") == "MusicAlbum":
+        return web.json_response({"Items": [{"Id": "al1", "Name": "Silence", "AlbumArtist": "Nobody Owns"}] if MODE["owned"] else []})
     if q.get("IncludeItemTypes") == "Playlist":
         return web.json_response({"Items": [{"Id": pid, "Name": p["name"]} for pid, p in PLAYLISTS.items() if p["owner"] == q.get("UserId")]})
     LOG.append(("tracks", q["ArtistIds"], q["Limit"], q["UserId"]))
@@ -141,7 +187,7 @@ def numbers(playlist):
 async def main():
     app = web.Application()
     app.add_routes([
-        web.get("/1/user/{user}/listens", listens), web.get("/1/stats/user/{user}/artists", stats), web.get("/labs/similar-artists/json", similar),
+        web.get("/1/user/{user}/listens", listens), web.get("/1/stats/user/{user}/artists", stats), web.get("/labs/similar-artists/json", similar), web.get("/1/popularity/top-release-groups-for-artist/{mbid}", popularity),
         web.get("/jf/Users", users), web.get("/jf/Artists", artists), web.get("/jf/Items", items), web.post("/jf/Playlists", create),
         web.get("/jf/Playlists/{id}/Items", playlist_items), web.post("/jf/Playlists/{id}/Items", add_items), web.delete("/jf/Playlists/{id}/Items", remove_items),
     ])
@@ -209,6 +255,50 @@ async def main():
         print("  notes:", {k: (m["note"], m.get("failed")) for k, m in out["mixes"].items()}, "| day recorded:", repr(failing.state["day"]), "| tried again in:", round((failing.state["next"] - time.time()) / 60), "minutes")
         MODE["create_fail"] = False
         out = await failing.run(); print("  once it works:", [m["note"] for m in out["mixes"].values()], "| day recorded:", failing.state["day"] != "", "| next:", failing.state["next"])
+
+        print("== artists the mixes want and the library lacks ==")
+        out = await PM.PlaylistMonitor(Notes()).run()
+        print("  listed, nothing downloaded while it is off:", {k: m["missing"] for k, m in out["mixes"].items()}, "|", out["downloads"], "| qBittorrent:", Qbt.added)
+        text = MC.mixes_text(out)
+        print("  in the command text:", [line.strip() for line in text.split("\n") if "not in your library" in line])
+
+        print("== downloading them ==")
+        os.environ["MUSIC_PLAYLISTS_DOWNLOAD"] = "true"
+        if DM.DiscoveryMonitor.STATE_FILE.exists(): DM.DiscoveryMonitor.STATE_FILE.unlink()
+        notes = Notes(); Searcher.searched.clear()
+        out = await PM.PlaylistMonitor(notes).run()
+        print("  downloads:", [(d["artist"], d["album"]) for d in out["downloads"]], "| note:", repr(out["download_note"]))
+        print("  searched, without the artist that has no id:", Searcher.searched, "| qBittorrent:", [(m[0][-8:], m[1]) for m in Qbt.added])
+        print("  the alert:", notes.sent[0][0], "| because:", [line.split("because you play ")[1] for line in notes.sent[0][1].split("\n") if "because" in line])
+        print("  the mixes were written first:", {k: m["note"] for k, m in out["mixes"].items()})
+        text = MC.mixes_text(out)
+        print("  in the command text:", [line for line in text.split("\n") if line.startswith("Downloading")])
+        print("  one record for the weekly limit:", [(p["artist"], p["album"]) for p in json.loads(DM.DiscoveryMonitor.STATE_FILE.read_text())["picked"]])
+        Qbt.added.clear(); Searcher.searched.clear()
+        os.environ["MUSIC_DISCOVERY_WEEKLY_ALBUMS"] = "2"
+        out = await PM.PlaylistMonitor(Notes()).run()
+        print("  the weekly limit is shared with the discovery:", out["downloads"], "|", out["download_note"], "| qBittorrent:", Qbt.added)
+        del os.environ["MUSIC_DISCOVERY_WEEKLY_ALBUMS"]
+        if DM.DiscoveryMonitor.STATE_FILE.exists(): DM.DiscoveryMonitor.STATE_FILE.unlink()
+        os.environ["MUSIC_PLAYLISTS_DOWNLOAD_ALBUMS"] = "1"
+        out = await PM.PlaylistMonitor(Notes()).run(); print("  one a night:", [(d["artist"], d["album"]) for d in out["downloads"]])
+        del os.environ["MUSIC_PLAYLISTS_DOWNLOAD_ALBUMS"]
+        if DM.DiscoveryMonitor.STATE_FILE.exists(): DM.DiscoveryMonitor.STATE_FILE.unlink()
+        MODE["owned"] = True; Qbt.added.clear(); Searcher.searched.clear()
+        out = await PM.PlaylistMonitor(Notes()).run(); print("  an album already in Jellyfin is left out:", [(d["artist"], d["album"]) for d in out["downloads"]], "| searched for Silence:", "Nobody Owns Silence" in Searcher.searched)
+        MODE["owned"] = False
+        if DM.DiscoveryMonitor.STATE_FILE.exists(): DM.DiscoveryMonitor.STATE_FILE.unlink()
+        Qbt.fail = True; Qbt.added.clear()
+        out = await PM.PlaylistMonitor(Notes()).run(); print("  qBittorrent refuses:", out["downloads"], "|", out["download_note"], "| the mixes still written:", [m["note"] for m in out["mixes"].values()])
+        Qbt.fail = False
+        out = await PM.PlaylistMonitor(Notes(torrents=False)).run(); print("  no torrents module:", out["downloads"], "|", out["download_note"], "| the mixes still written:", [m["note"] for m in out["mixes"].values()])
+        class Broken(DM.DiscoveryMonitor):
+            async def fetch(self, found, per_run=2): raise RuntimeError("boom")
+        PM.DiscoveryMonitor = Broken
+        out = await PM.PlaylistMonitor(Notes()).run(); print("  an unexpected error:", out["download_note"], "| the night still counts:", out["note"] == "", "| the mixes still written:", [m["note"] for m in out["mixes"].values()])
+        PM.DiscoveryMonitor = DM.DiscoveryMonitor
+        del os.environ["MUSIC_PLAYLISTS_DOWNLOAD"]
+        out = await PM.PlaylistMonitor(Notes()).run(); print("  switched off again:", out["downloads"], "|", out["download_note"] == "")
 
         print("== too few tracks ==")
         keep = {pid: numbers(pid) for pid in PLAYLISTS}; MODE["few"] = True

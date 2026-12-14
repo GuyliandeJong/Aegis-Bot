@@ -388,6 +388,20 @@ mixed releases under Audio/Lossless.
   kept, and the message then says "(the best 25)".
   Only the person who searched can press it, and there is no such
   button for other categories or with `lossless_only` turned off.
+- **Download best match:** a Music search with a search text has a
+  button that adds the top release in one press. A release is taken when
+  its title holds every meaningful word of the search ("the", "a", "of"
+  and "and" do not count, accents and apostrophes are ignored), it is
+  not a discography, it has seeders and it states a size of at most
+  4 GiB. The first such release in the ranked list wins, so lossless
+  stays ahead. If that release is already in qBittorrent the button says
+  so and adds nothing, instead of taking a worse one. If none passes it
+  says why and the dropdown stays. Only the person who searched can press
+  it. The same rules choose releases for the music discovery.
+- **Already downloaded:** a result whose info hash is already in
+  qBittorrent starts its dropdown line with "✓ in qBittorrent". Results
+  without a hash cannot be marked. If qBittorrent's list cannot be read,
+  nothing is marked.
 - **Turning it off:** `lossless_only` under Music in
   `config/torrent_preferences.json`; `false` offers every format again,
   ranked FLAC first. Without the key, or without a Music section at all,

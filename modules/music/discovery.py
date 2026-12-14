@@ -11,7 +11,8 @@ holds the artist and the album, it is one album, and it is not too big.
 
 import re
 import time
-import unicodedata
+
+from modules.torrents.music_release import DISCOGRAPHY, LETTERS, SMALL_WORDS, normalise, tokens  # noqa: F401
 
 WEEK = 7 * 24 * 60 * 60
 
@@ -21,31 +22,6 @@ SKIPPED_ALBUM = re.compile(
     r"collection|singles|bootleg|demos?|b-sides|rarities)\b"
 )
 
-# A whole discography, not one album.
-DISCOGRAPHY = re.compile(
-    r"(?i)discograph|complete (?:studio )?(?:albums|collection|works|recordings)|anthology|"
-    r"\b(?:19|20)\d{2}\s*[-–]\s*(?:19|20)\d{2}\b"
-)
-
-SMALL_WORDS = {"the", "a", "an", "of", "and"}
-
-
-# Letters that have no accent to strip: "Ágætis" is written "Agaetis" in a release name.
-LETTERS = str.maketrans({"æ": "ae", "Æ": "AE", "œ": "oe", "Œ": "OE", "ø": "o", "Ø": "O", "ß": "ss", "ð": "d", "Ð": "D", "þ": "th", "Þ": "TH", "ł": "l", "Ł": "L", "đ": "d", "Đ": "D"})
-
-
-def normalise(text: str) -> str:
-    """Lower case, accents and punctuation gone: "Sigur Rós" and "sigur ros" are alike."""
-    folded = unicodedata.normalize("NFKD", str(text or "").translate(LETTERS)).encode("ascii", "ignore").decode()
-
-    return " ".join(re.sub(r"[^a-z0-9]+", " ", folded.lower().replace("&", " and ")).split())
-
-
-def tokens(text: str) -> list[str]:
-    words = normalise(text).split()
-    meaningful = [w for w in words if w not in SMALL_WORDS]
-
-    return meaningful or words
 
 
 def seeds(top: list[dict], count: int) -> list[dict]:

@@ -15,9 +15,10 @@ from modules.jellyfin.jellyfin_download import (
     expire_view,
     find_missing_content,
 )
-from modules.torrents import watchlist
+from modules.torrents import music_release, watchlist
 from modules.torrents.torrent.watchlist import WatchlistAddView
 from modules.torrents.jackett_service import JackettService
+from modules.torrents.qbittorrent_service import QBittorrentService
 from modules.jellyfin.jellyfin_compare import (
     compare_copies,
     describe_missing,
@@ -78,7 +79,8 @@ class TorrentSearchSelect(discord.ui.Select):
 
             uploader = result.get("uploader")
             description = (
-                f"{search_view.torrent_cog._source_name(result['indexer'])} · "
+                ("✓ in qBittorrent · " if str(result.get("info_hash") or "").lower() in getattr(search_view, "have", ()) else "")
+                + f"{search_view.torrent_cog._source_name(result['indexer'])} · "
                 f"score {result['score']} · "
                 f"{result['seeders']} seeders"
                 + (
@@ -156,6 +158,61 @@ class TorrentSearchWatchButton(discord.ui.Button):
             text = reason
 
         await interaction.response.send_message(text, ephemeral=True)
+
+
+class TorrentSearchBestButton(discord.ui.Button):
+    """Add the top release that holds every word of a Music search, without choosing."""
+
+    # Lossless albums are well under this; a bigger release is more likely a collection.
+    MAX_BYTES = 4 * music_release.GIB
+
+    def __init__(self, search_view):
+        self.search_view = search_view
+
+        super().__init__(
+            label="Download best match",
+            style=discord.ButtonStyle.primary,
+        )
+
+    async def callback(
+        self,
+        interaction: discord.Interaction,
+    ):
+        view = self.search_view
+        index = music_release.best_index(
+            view.query,
+            list(view.results),
+            self.MAX_BYTES,
+        )
+
+        if index is None:
+            await interaction.response.send_message(
+                "No release passes the checks: the title must hold every word "
+                "of your search, not be a discography, have seeders, state a "
+                f"size and be under {format_bytes(self.MAX_BYTES)}. "
+                "Choose one from the list.",
+                ephemeral=True,
+            )
+            return
+
+        best = view.results[index]
+
+        # Not the next release down: that would quietly be a worse one.
+        if str(best.get("info_hash") or "").lower() in view.have:
+            await interaction.response.send_message(
+                f"The best match is already in qBittorrent: **{best['title']}**.",
+                ephemeral=True,
+            )
+            return
+
+        logger.info(
+            "[TorrentSearch] %s chose the best match for '%s': '%s'.",
+            interaction.user,
+            view.query,
+            view.results[index]["title"],
+        )
+
+        await view.choose_result(interaction, index)
 
 
 class TorrentSearchRevealButton(discord.ui.Button):
@@ -288,8 +345,12 @@ class TorrentSearchView(ExpiringView):
         torrent_cog,
         query=None,
         reveal=None,
+        have=None,
     ):
         super().__init__(timeout=180)
+
+        # Info hashes already in qBittorrent (a Music search marks them).
+        self.have = {str(h).lower() for h in (have or ())}
 
         self.owner_id = owner_id
         self.category = category
@@ -312,6 +373,12 @@ class TorrentSearchView(ExpiringView):
         if reveal:
             self.add_item(
                 TorrentSearchRevealButton(self, *reveal)
+            )
+
+        # Music: add the top release that is what was asked for in one click.
+        if query and category == "Music":
+            self.add_item(
+                TorrentSearchBestButton(self)
             )
 
         self.add_item(
@@ -2128,6 +2195,7 @@ class TorrentSearchMixin:
             results=merged,
             torrent_cog=self,
             query=query,
+            have=await self._music_have(category),
         )
 
         logger.info(
@@ -2145,6 +2213,24 @@ class TorrentSearchMixin:
         )
 
         view.message = interaction.message
+
+    @staticmethod
+    async def _music_have(category):
+        """Info hashes already in qBittorrent, for a Music search; empty when it cannot be asked."""
+        if category != "Music":
+            return set()
+
+        service = QBittorrentService()
+
+        try:
+            return {str(t.get("hash", "")).lower() for t in await service.get_torrents()}
+        except Exception as ex:
+            logger.warning(
+                "[TorrentSearch] qBittorrent's list is not available: %s", type(ex).__name__,
+            )
+            return set()
+        finally:
+            await service.close()
 
     @staticmethod
     def _reveal_label(results=None, the=True):
@@ -2516,6 +2602,7 @@ class TorrentSearchMixin:
                 errors,
                 self._reveal_label(ranked_results, the=False),
             ),
+            have=await self._music_have(category),
         )
 
         try:

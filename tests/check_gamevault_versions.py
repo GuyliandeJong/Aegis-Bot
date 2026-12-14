@@ -65,7 +65,10 @@ async def main():
         ["Game/setup_game_1.2.3_(64bit)_(81108).exe"],
         ["Hades II Build 20598772-RUNE/x"],
         ["Placeholder.v1.0.0-GROUP/x"],
-        ["Two.v2.1.0-A/x", "Game.v2.3.4.exe"],
+        ["Two.v2.1.0-A/x", "Two.v2.3.4.exe"],
+        ["EPN mods 26.08.25.7z", "Echo Point Nova/x"],
+        ["Game.v2.3.4.exe", "Game.v2.3.4.7z"],
+        ["Game/setup_Game_2.3.4.exe", "Game.v9.9.9.exe"],
         ["a/deep/er/setup_x_9.9.9.exe"],
         [],
     ):

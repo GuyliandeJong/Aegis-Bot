@@ -77,13 +77,12 @@ def hints(names: list[str]) -> list[dict]:
     """
     sources = []
 
+    # Only a folder counts as the release name. A file at the top is not:
+    # "EPN mods 26.08.25.7z" is a mod, and its ".7" is not a version.
     for name in names:
         parts = [part for part in name.replace("\\", "/").split("/") if part]
 
-        if not parts:
-            continue
-
-        if parts[0] not in sources:
+        if len(parts) > 1 and parts[0] not in sources:
             sources.append(parts[0])
 
     for name in names:

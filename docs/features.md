@@ -1635,8 +1635,15 @@ password, no `ds`). It posts the start and the result through a Discord
 webhook as embeds: blue when it starts, green with the code change, the
 restart time and the branches when it is done, red with the reason and
 the last log lines when it failed, amber when a request is refused. The
-branches line shows the ones `/bot update` accepts and the ones on origin
-that are not merged into `main` yet.
+branches line shows the ones `/bot update` accepts and, as "Not merged
+yet", the ones on origin that are not merged into `main`: the eight most
+recently changed are named and the rest are counted ("and 3 more"). A
+merged branch leaves the list by itself, so the list stays short without
+anyone deleting branches on GitHub. The message is written by the
+root-owned copy of the script, so run `scripts/install_update_service.sh`
+again after updating the project, with the same options as the first time
+(`/etc/aegis-bot/update.conf` lists them), to get a newer wording: an
+installed older script still says "On origin" and lists every branch.
 
 It is one message, not one per update: every event edits the message the
 previous one left, so the channel keeps a single overview. Under the

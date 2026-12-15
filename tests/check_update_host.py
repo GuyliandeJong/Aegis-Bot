@@ -352,7 +352,8 @@ def main():
     print("  nothing unmerged:", [l for l in embeds(hooks)[-1]["description"].split("\n") if l.startswith("Not merged")][0])
     p = P(); p.request(id="1700000912-branches2")
     result, calls, hooks = p.run(UNMERGED="".join(f"b{n}\\n" for n in range(30)))
-    print("  at most fifteen listed:", embeds(hooks)[-1]["description"].count("`b"))
+    text = embeds(hooks)[-1]["description"]
+    print("  at most eight listed:", text.count("`b"), "| the rest counted:", [l for l in text.split("\n") if l.startswith("Not merged")][0][-12:])
 
     print("\n== one message that is edited ==")
     (WORK / "messages").unlink(missing_ok=True)

@@ -417,11 +417,24 @@ while [ "$waited" -lt "$READY_TIMEOUT" ]; do
         # The branches on origin that are not merged into main: a merged
         # one is done and only clutters the list. Read from the
         # remote-tracking refs the fetch above refreshed (and pruned).
-        origin="$(git for-each-ref --no-merged origin/main --format='%(refname:strip=3)' refs/remotes/origin 2>/dev/null \
-            | grep -v '^HEAD$' | grep -E '^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$' | head -n 15)"
+        # The most recently changed come first; only the first eight are
+        # named, the rest are counted.
+        origin="$(git for-each-ref --no-merged origin/main --sort=-committerdate --format='%(refname:strip=3)' refs/remotes/origin 2>/dev/null \
+            | grep -v '^HEAD$' | grep -E '^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$')"
         others=""
+        shown=0
+        left=0
 
-        for name in $origin; do others="$others $(code "$name")"; done
+        for name in $origin; do
+            if [ "$shown" -lt 8 ]; then
+                others="$others $(code "$name")"
+                shown=$(( shown + 1 ))
+            else
+                left=$(( left + 1 ))
+            fi
+        done
+
+        [ "$left" -eq 0 ] || others="$others and $left more"
 
         embed "$GREEN" "✅ Update finished" "✅ **Code**
 $changed

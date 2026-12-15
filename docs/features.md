@@ -1560,8 +1560,14 @@ The webhook URL lets anyone who has it post in that channel; keep it in
 `.env` only. The script cannot report a server that is off or has no
 internet, because nothing runs then to send the message.
 
-At startup the bot checks that qBittorrent, Jackett, iDRAC and every
-Jellyfin server answer, and posts one alert naming any that do not.
+At startup the bot checks that qBittorrent, Jackett, iDRAC, GameVault and
+every Jellyfin server answer, and posts one alert naming any that do not.
+That usually means they were still starting, for example after a reboot of
+the server. A service that did not answer is asked again every minute for
+`STARTUP_RECHECK_MINUTES` (default 30, 0 turns it off). "Services reachable
+again" is posted when some answer, with how long it took and what is still
+down, and "Services still not reachable" once when the time is over, after
+which the check is not repeated.
 
 Buttons stop working when the bot restarts. At startup the bot edits
 the messages whose buttons were still active to say so, and marks a

@@ -55,6 +55,7 @@ not that Discord or another person's Jellyfin behaves as assumed.
 | `check_stall_hours.py` | The stalled-torrent alert waits `TORRENT_STALL_HOURS` (default 24) and fires once | Fake qBittorrent list, fake clock |
 | `check_alert_escaping.py` | Torrent and GameVault names with underscores reach Discord escaped (new game, completed and error alerts) | Fake notification service |
 | `check_summary_thread.py` | The weekly summary goes in a dated thread under a short note; without thread permission the note is removed and the summary is posted in the channel | Fake channel, message and thread |
+| `check_startup_recheck.py` | The startup service check asking again: a service that answers later is named in one "Services reachable again" message with how long it took and what is still down, one that never answers is named once when the time is over, `STARTUP_RECHECK_MINUTES=0` switches it off, and checks handed in are not repeated |
 | `check_restart.py` | Buttons marked expired after a restart, the shared torrent list, pruning removed torrents, GiB sizes, the startup service check | Fake channel, local fake qBittorrent, Jackett and Jellyfin |
 | `check_seed_cleanup.py` | The weekly "seeded enough" suggestion: schedule, list and overflow, administrators only, removal keeping files, dismiss, timeout and restart note | Local fake qBittorrent, fake channel and interactions |
 | `check_requesters_links.py` | Who is mentioned per torrent, and Google share links | Local fake Google and Wikidata |

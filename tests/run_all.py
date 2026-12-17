@@ -1838,6 +1838,8 @@ EXPECTED = {
         '  unknown user: ListenBrainz does not know that user or artist.',
         '  server error: ListenBrainz answered HTTP 503. | the token in it: False',
         "  browser check twice, then data: ['Portishead', 'Sigur Rós'] | requests: 3",
+        "  HTTP 502 twice, then data: ['Portishead', 'Sigur Rós'] | requests: 3",
+        '  HTTP 502 every time: ListenBrainz answered HTTP 502. | tried 3 times',
         "  browser check: ListenBrainz answered with a web page (a browser check) instead of data. It may be blocking this server's address; try again later.",
         '  browser check every time: tried 3 times',
         '  logged which call: A browser check came back for host /labs/similar-artists/json (HTTP 200). | the token in the log: False',

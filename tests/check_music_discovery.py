@@ -24,7 +24,7 @@ import isolate  # state files go to a temporary folder
 DM.DiscoveryMonitor.STATE_FILE = isolate.DATA / "music.json"
 DM.DiscoveryMonitor.PAUSE = 0
 ListenBrainzService.PAUSE = 0
-ListenBrainzService.CHALLENGE_WAITS = (0, 0)
+ListenBrainzService.RETRY_WAITS = (0, 0)
 ListenBrainzService.API = f"http://127.0.0.1:{PORT}/1"
 ListenBrainzService.LABS = f"http://127.0.0.1:{PORT}/labs"
 
@@ -52,6 +52,9 @@ CHALLENGE = "<!DOCTYPE html><html><head><title>Verifying your browser</title></h
 def challenged(request):
     """The real API answers a client without its own User-Agent with a web page."""
     MODE["asked"] = MODE.get("asked", 0) + 1
+    if MODE.get("gateway", 0) > 0:
+        MODE["gateway"] -= 1
+        return web.Response(status=502, text="Bad Gateway")
     if MODE.get("times", 0) > 0:
         MODE["times"] -= 1
         return web.Response(text=CHALLENGE, content_type="text/html")
@@ -237,6 +240,12 @@ async def main():
         MODE["fail"] = False
         MODE["times"] = 2; MODE["asked"] = 0
         print("  browser check twice, then data:", [a["name"] for a in (await service.similar("r1"))[:2]], "| requests:", MODE["asked"])
+        MODE["gateway"] = 2; MODE["asked"] = 0
+        print("  HTTP 502 twice, then data:", [a["name"] for a in (await service.similar("r1"))[:2]], "| requests:", MODE["asked"])
+        MODE["gateway"] = 9; MODE["asked"] = 0
+        try: await service.similar("r1")
+        except ListenBrainzError as ex: print("  HTTP 502 every time:", ex, "| tried", MODE["asked"], "times")
+        MODE["gateway"] = 0
         MODE["asked"] = 0; MODE["challenge"] = True
         import logging
         from utils.logger import logger as app_logger

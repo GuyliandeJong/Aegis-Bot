@@ -38,7 +38,11 @@ class ListenBrainzError(Exception):
     """A request failed; the message is suitable for showing in Discord."""
 
 
-class ListenBrainzChallenge(ListenBrainzError):
+class ListenBrainzTransient(ListenBrainzError):
+    """A failure that comes and goes: the same request is answered normally a moment later."""
+
+
+class ListenBrainzChallenge(ListenBrainzTransient):
     """ListenBrainz answered with a browser-check web page instead of data."""
 
 
@@ -79,10 +83,11 @@ class ListenBrainzService:
     # API answered with a "Verifying your browser" web page instead of data.
     USER_AGENT = "Aegis-Bot/1.0 (self-hosted Discord bot; https://github.com/GuyliandeJong/Aegis-Bot)"
 
-    # The browser check comes and goes: the same request is answered with data
-    # a minute later. A request that gets it is tried again after these waits
-    # (seconds); when the last try fails too, the error is raised.
-    CHALLENGE_WAITS = (5, 20)
+    # The browser check and the gateway errors (502, 503, 504) come and go:
+    # the same request is answered with data a moment later. A request that
+    # gets one is tried again after these waits (seconds); when the last try
+    # fails too, the error is raised.
+    RETRY_WAITS = (5, 20)
 
     def __init__(self) -> None:
         self.user = _env("LISTENBRAINZ_USER")
@@ -98,10 +103,10 @@ class ListenBrainzService:
         if self.PAUSE:
             await asyncio.sleep(self.PAUSE)
 
-        for wait in self.CHALLENGE_WAITS:
+        for wait in self.RETRY_WAITS:
             try:
                 return await self._request(url, **params)
-            except ListenBrainzChallenge:
+            except ListenBrainzTransient:
                 logger.warning("[ListenBrainz] Trying again in %s s.", wait)
                 await asyncio.sleep(wait)
 
@@ -130,6 +135,12 @@ class ListenBrainzService:
 
                     if response.status == 429:
                         raise ListenBrainzError("ListenBrainz is rate limiting requests; try again later.")
+
+                    if response.status in (502, 503, 504):
+                        logger.warning(
+                            "[ListenBrainz] HTTP %s for %s %s.", response.status, response.url.host, response.url.path,
+                        )
+                        raise ListenBrainzTransient(f"ListenBrainz answered HTTP {response.status}.")
 
                     if response.status != 200:
                         raise ListenBrainzError(f"ListenBrainz answered HTTP {response.status}.")

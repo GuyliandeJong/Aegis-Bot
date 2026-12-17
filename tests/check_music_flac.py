@@ -345,6 +345,15 @@ async def quality():
     Cog.raw = [dict(pack), dict(album)]
     asked, _e, _q, _f = await Cog()._find_torrents(f"{A} discography", "Music")
     print("  the search asks for a discography:", [short(r["title"]) for r in asked])
+    asked_queries = []
+    class Counting(Cog):
+        async def _run_search(self, service, query):
+            asked_queries.append(query)
+            return ([], {})
+    for broaden in (True, False):
+        asked_queries.clear()
+        await Counting()._find_torrents("Shakewell Pray 4 Shakewell", "Music", broaden=broaden)
+        print(f"  nothing found, broaden={broaden}:", asked_queries)
     ranked = await find("Movies", [release("Some Film 1998-2024 Collection 1080p", 5, [2040], 5)])
     print("  other categories:", [r["score_reason"] for r in ranked])
 

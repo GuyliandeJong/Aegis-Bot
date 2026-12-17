@@ -107,7 +107,7 @@ RESULTS = {"Nobody Owns Silence": [release("Nobody Owns - Silence (2020) [FLAC]"
 
 class Searcher:
     searched = []
-    async def _find_torrents(self, query, category):
+    async def _find_torrents(self, query, category, broaden=True):
         Searcher.searched.append(query)
         return list(RESULTS.get(query, [])), {}, query, False
 

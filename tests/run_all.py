@@ -290,6 +290,8 @@ EXPECTED = {
         "24-bit ALAC vs 16-bit FLAC: ['(2024) [FLAC] 16-bit', '(2024) [ALAC] 24-bit']",
         "pack with 900 seeders vs album with 5: [('(2024) [FLAC]', 'FLAC'), ('- Discography (1998-2024) [FLAC]', 'discography')]",
         "the search asks for a discography: ['- Discography (1998-2024) [FLAC]', '(2024) [FLAC]']",
+        "nothing found, broaden=True: ['Shakewell Pray 4 Shakewell', 'shakewell pray 4', 'shakewell']",
+        "nothing found, broaden=False: ['Shakewell Pray 4 Shakewell']",
         "other categories: ['partial title match, 5 seeders, healthy swarm']",
         "a copy in data/ without the two keys: ['(2024) [FLAC]', '- Discography (1998-2024) [FLAC]']",
         "both set to 0: ['- Discography (1998-2024) [FLAC]', '(2024) [FLAC]']",

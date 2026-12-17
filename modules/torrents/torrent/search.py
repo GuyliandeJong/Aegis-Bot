@@ -1800,12 +1800,16 @@ class TorrentSearchMixin:
         self,
         query,
         category,
+        broaden=True,
     ):
         """
         Search Jackett and rank the results by the preferences.
 
         Tries the exact query first and broadens it only when that
-        finds nothing. Returns (ranked results, errors per indexer,
+        finds nothing (never with broaden=False: the music discovery
+        needs every word of the artist and album in a title, which a
+        broader query cannot give, and each search takes a while).
+        Returns (ranked results, errors per indexer,
         the query that was searched, whether it was broadened).
         Raises when Jackett cannot be searched at all.
 
@@ -1857,7 +1861,7 @@ class TorrentSearchMixin:
 
             # Only broaden the search if the exact query returned
             # absolutely nothing.
-            if not results:
+            if not results and broaden:
                 fallback_queries = (
                     self._search_fallback_queries(
                         query

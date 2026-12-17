@@ -381,7 +381,7 @@ class DiscoveryMonitor(BaseMonitor):
 
     async def _release(self, searcher, artist: str, album: str, max_bytes: int) -> dict | None:
         try:
-            results, _errors, _searched, _broadened = await searcher._find_torrents(f"{artist} {album}", "Music")
+            results, _errors, _searched, _broadened = await searcher._find_torrents(f"{artist} {album}", "Music", broaden=False)
         except Exception as ex:
             logger.warning("[MusicDiscovery] Search for %s - %s failed: %s", artist, album, type(ex).__name__)
             return None

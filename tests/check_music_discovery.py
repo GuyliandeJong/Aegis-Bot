@@ -145,7 +145,7 @@ RESULTS = {
 
 class Searcher:
     searched = []
-    async def _find_torrents(self, query, category):
+    async def _find_torrents(self, query, category, broaden=True):
         Searcher.searched.append((query, category))
         if query not in RESULTS:
             raise RuntimeError("indexer down")

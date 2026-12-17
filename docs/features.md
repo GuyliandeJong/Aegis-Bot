@@ -439,7 +439,10 @@ Jackett. It gives you new music without asking for it:
    latest 1000 listens), and artists picked before, are left out, so every
    pick is new to you.
 3. For a candidate the studio albums listened to most on ListenBrainz are
-   searched exactly as `/torrent search` does for Music, lossless first.
+   searched as `/torrent search` does for Music, lossless first, with the
+   exact query only: the broader queries that a search with no result falls
+   back to cannot find a title that holds every word of the artist and the
+   album, and each search takes about as long as your slowest indexer.
    Live, greatest hits, remix, tribute and other compilation albums are
    not looked for, nor is an album whose name has no letter or digit (such
    as "?"), because no release can be told from the artist's others by name, and neither is an album already in the primary

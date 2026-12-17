@@ -1847,6 +1847,7 @@ EXPECTED = {
         "  names: sigur ros and co | agaetis byrjun | ['weeknd']",
         "  seeds: [{'name': 'A', 'mbid': 'a', 'weight': 1.0}, {'name': 'B', 'mbid': 'b', 'weight': 0.1}] | minimum weight: 0.1",
         "  candidates: [('X', 'x', 0.95, ['A', 'B'])]",
+        '  an album named "?": [\'17\', \'Skins\'] | a release of the artist for it: False',
         "  albums: ['Real Album']",
         '  release: right one True | other album False | other artist False | discography False | year span False',
         '  release: no seeders False | too big False | size unknown False',

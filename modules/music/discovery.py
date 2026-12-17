@@ -66,7 +66,9 @@ def candidates(similar: dict[str, list[dict]], weights: dict[str, float], known:
 
 def album_choices(albums: list[str], taken: set[str]) -> list[str]:
     """The albums worth looking for, in the order given: no live or compilation albums, none picked before."""
-    return [a for a in albums if a and not SKIPPED_ALBUM.search(a) and normalise(a) not in taken]
+    # An album whose name has no letter or digit ("?") cannot be told apart
+    # from the artist's other releases by name, so it is not looked for.
+    return [a for a in albums if a and tokens(a) and not SKIPPED_ALBUM.search(a) and normalise(a) not in taken]
 
 
 def release_ok(artist: str, album: str, result: dict, max_bytes: int) -> bool:
@@ -78,6 +80,9 @@ def release_ok(artist: str, album: str, result: dict, max_bytes: int) -> bool:
     """
     title = str(result.get("title") or "")
     words = set(normalise(title).split())
+
+    if not tokens(artist) or not tokens(album):
+        return False
 
     if not set(tokens(artist)) <= words or not set(tokens(album)) <= words:
         return False

@@ -441,7 +441,8 @@ Jackett. It gives you new music without asking for it:
 3. For a candidate the studio albums listened to most on ListenBrainz are
    searched exactly as `/torrent search` does for Music, lossless first.
    Live, greatest hits, remix, tribute and other compilation albums are
-   not looked for, and neither is an album already in the primary
+   not looked for, nor is an album whose name has no letter or digit (such
+   as "?"), because no release can be told from the artist's others by name, and neither is an album already in the primary
    Jellyfin library (matched by artist and album name, whether or not
    you ever played it). A release naming another edition, such as
    "Deluxe" or "Expanded", is not counted as the album you own.

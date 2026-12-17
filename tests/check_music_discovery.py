@@ -262,6 +262,7 @@ async def main():
         print("  seeds:", D.seeds(top, 2), "| minimum weight:", D.seeds(top, 3)[2]["weight"])
         found = D.candidates({"A": [{"name": "X", "mbid": "x", "match": 0.9}, {"name": "Known", "match": 0.8}, {"name": "A", "match": 1}], "B": [{"name": "X", "mbid": "x", "match": 0.5}]}, {"A": 1.0, "B": 0.1}, {"known"})
         print("  candidates:", [(f["name"], f["mbid"], round(f["score"], 2), f["because"]) for f in found])
+        print("  an album named \"?\":", D.album_choices(["?", "17", "...", "Skins"], set()), "| a release of the artist for it:", D.release_ok("XXXTENTACION", "?", {"title": "Xxxtentacion, Kanye West True Love (2022) [24Bit 88.2kHz] FLAC", "size": 47 * 1024 ** 2, "seeders": 5}, 2 * GIB))
         print("  albums:", D.album_choices(["Live at X", "Real Album", "Greatest Hits", "Old", "Remixes", "Demos 1999"], {"old"}))
         ok = lambda title, **k: D.release_ok("Sigur Rós", "Ágætis byrjun", release(title, **k), 2 * GIB)
         print("  release: right one", ok("Sigur Ros - Agaetis Byrjun [FLAC]"), "| other album", ok("Sigur Ros - Takk [FLAC]"), "| other artist", ok("Radiohead - Agaetis Byrjun"), "| discography", ok("Sigur Ros - Discography 1994-2013 Agaetis Byrjun"), "| year span", ok("Sigur Ros 1999-2013 Agaetis Byrjun"))

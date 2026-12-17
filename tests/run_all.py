@@ -1869,6 +1869,8 @@ EXPECTED = {
         "  limit reached: This week's limit is reached. | added: []",
         "  1 GiB a week, 400 MiB albums: ['Sigur Rós', 'Tricky']",
         "  1 GiB a week, 600 MiB albums, the second does not fit: ['Sigur Rós']",
+        "  seeds asked: 3 | at most at once: 3 | candidates: ['Sigur Rós', 'Thom Yorke', 'Tricky']",
+        '  limit of 2: at most at once: 2 | same candidates: True',
         "  only this month          -> ['Sigur Rós', 'Thom Yorke', 'Tricky']",
         "  only this week           -> ['Sigur Rós', 'Thom Yorke', 'Tricky']",
         "  only the last quarter    -> ['Sigur Rós', 'Thom Yorke', 'Tricky']",

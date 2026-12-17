@@ -68,6 +68,11 @@ class DiscoveryMonitor(BaseMonitor):
     SEEDS = 10
     SIMILAR = 25
 
+    # Similar artists are asked for this many seeds at a time: each call
+    # takes a few seconds, ten in a row took most of a run. A few at once
+    # is still gentle on ListenBrainz's volunteer-run servers.
+    PARALLEL = 3
+
     # An artist with nothing found is not tried again for this long.
     RETRY = 30 * 24 * 60 * 60
 
@@ -366,13 +371,22 @@ class DiscoveryMonitor(BaseMonitor):
         known |= {key for key, when in self.state["skipped"].items() if now - float(when) < self.RETRY}
         chosen = discovery.seeds(top, self.SEEDS)
         similar, failed = {}, 0
+        gate = asyncio.Semaphore(self.PARALLEL)
 
-        for seed in chosen:
-            try:
-                similar[seed["name"]] = await service.similar(seed["mbid"], self.SIMILAR)
-            except ListenBrainzError as ex:
+        async def ask(seed):
+            async with gate:
+                return await service.similar(seed["mbid"], self.SIMILAR)
+
+        answers = await asyncio.gather(*(ask(seed) for seed in chosen), return_exceptions=True)
+
+        for seed, answer in zip(chosen, answers):
+            if isinstance(answer, ListenBrainzError):
                 failed += 1
-                last = ex
+                last = answer
+            elif isinstance(answer, BaseException):
+                raise answer
+            else:
+                similar[seed["name"]] = answer
 
         if failed == len(chosen):
             raise last

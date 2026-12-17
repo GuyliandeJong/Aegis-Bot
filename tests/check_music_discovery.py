@@ -30,6 +30,7 @@ ListenBrainzService.LABS = f"http://127.0.0.1:{PORT}/labs"
 
 GIB = 1024 ** 3
 SEEN = []
+OPEN = {"now": 0, "most": 0}
 MODE = {"fail": False, "periods": {"this_year", "all_time"}}
 
 
@@ -93,6 +94,11 @@ async def listens(request):
 async def similar(request):
     if (page := challenged(request)) is not None:
         return page
+    OPEN["now"] += 1; OPEN["most"] = max(OPEN["most"], OPEN["now"])
+    try:
+        await asyncio.sleep(0.02)
+    finally:
+        OPEN["now"] -= 1
     SEEN.append((request.path, dict(request.query), request.headers.get("Authorization")))
     if MODE["fail"]:
         return web.json_response({"error": "down"}, status=503)
@@ -317,6 +323,14 @@ async def main():
         for (q, rs), old in zip(RESULTS.items(), sizes.values()):
             for r, size in zip(rs, old): r["size"] = size
 
+        mon, _notes = fresh("dry"); OPEN["most"] = 0; before = len(SEEN)
+        found = await mon._candidates(time.time())
+        print("== the similar artists ==")
+        print("  seeds asked:", len([e for e in SEEN[before:] if e[0].endswith("similar-artists/json")]), "| at most at once:", OPEN["most"], "| candidates:", [c["name"] for c in found][:3])
+        DM.DiscoveryMonitor.PARALLEL = 2; OPEN["most"] = 0
+        again = await fresh("dry")[0]._candidates(time.time())
+        print("  limit of 2: at most at once:", OPEN["most"], "| same candidates:", [c["name"] for c in again] == [c["name"] for c in found])
+        DM.DiscoveryMonitor.PARALLEL = 3
         print("== seeds for a new account ==")
         mon, _notes = fresh("dry")
         for periods, label in (({"this_month"}, "only this month"), ({"this_week"}, "only this week"), ({"quarter"}, "only the last quarter"),

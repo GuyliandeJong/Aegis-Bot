@@ -433,7 +433,8 @@ Jackett. It gives you new music without asking for it:
    first that has artists, and from your latest 200 listens when ListenBrainz
    has no statistics for you yet (a new account). The finished periods
    (week, month, quarter, year) are empty until one has ended.
-2. Each seed's similar artists (ListenBrainz Labs) are the candidates,
+2. Each seed's similar artists (ListenBrainz Labs, asked for three seeds at
+   a time) are the candidates,
    scored by how similar they are and how much you play the seed. Artists
    already anywhere in your ListenBrainz history (the statistics and the
    latest 1000 listens), and artists picked before, are left out, so every

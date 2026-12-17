@@ -204,6 +204,10 @@ class PlaylistMonitor(BaseMonitor):
             for entry in lacking:
                 wanted_not_owned.append({**entry, "because": entry.get("because") or [entry["name"]]})
 
+            if not wanted[key]:
+                mix["note"] = "ListenBrainz has no artists for this mix yet"
+                continue
+
             if not artists:
                 mix["note"] = "none of the artists is in the library"
                 continue

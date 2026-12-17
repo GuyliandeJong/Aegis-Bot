@@ -30,7 +30,7 @@ ListenBrainzService.LABS = f"http://127.0.0.1:{PORT}/labs"
 
 GIB = 1024 ** 3
 SEEN = []
-MODE = {"fail": False}
+MODE = {"fail": False, "periods": {"this_year", "all_time"}}
 
 
 MBID = {"Radiohead": "r1", "Portishead": "p2", "Massive Attack": "m3", "Muse": "u4", "Sigur Rós": "s5", "Thom Yorke": "t6", "Tricky": "k7", "Nobody Home": "n8"}
@@ -69,13 +69,25 @@ async def stats(request):
         return web.json_response({"code": 404, "error": "Cannot find user"}, status=404)
     if request.match_info["user"] == "quiet":
         return web.Response(status=204)
-    if request.query["range"] == "quarter":
+    # Only these ranges have statistics, as for an account that is new: the
+    # current ones come first, "quarter" and the others are the finished ones.
+    if request.query["range"] not in MODE["periods"]:
+        return web.Response(status=204)
+    if request.query["range"] != "all_time":
         rows = [row("Radiohead", 100), {"artist_name": "Nameless Band", "listen_count": 80}, row("Portishead", 60), row("Massive Attack", 30)]
     else:
         rows = [row("Radiohead", 900), row("Portishead", 500), row("Massive Attack", 300), row("Muse", 80)]
     start = int(request.query.get("offset", 0))
     rows = rows[start:start + int(request.query["count"])]
     return web.json_response({"payload": {"artists": rows, "count": len(rows), "range": request.query["range"], "user_id": "listener"}})
+
+
+async def listens(request):
+    """The latest listens, which exist at once for a new account."""
+    names = [("Radiohead", "r1"), ("Radiohead", "r1"), ("Portishead", "p2"), ("Massive Attack", "m3")]
+    return web.json_response({"payload": {"listens": [
+        {"track_metadata": {"artist_name": n, "mbid_mapping": {"artist_mbids": [i]}}} for n, i in names
+    ]}})
 
 
 async def similar(request):
@@ -193,7 +205,7 @@ async def _paged(service):
 
 async def main():
     app = web.Application()
-    app.add_routes([web.get("/1/stats/user/{user}/artists", stats), web.get("/labs/similar-artists/json", similar), web.get("/1/popularity/top-release-groups-for-artist/{mbid}", popularity)])
+    app.add_routes([web.get("/1/stats/user/{user}/artists", stats), web.get("/1/user/{user}/listens", listens), web.get("/labs/similar-artists/json", similar), web.get("/1/popularity/top-release-groups-for-artist/{mbid}", popularity)])
     runner = web.AppRunner(app); await runner.setup(); await web.TCPSite(runner, "127.0.0.1", PORT).start()
     try:
         print("== the ListenBrainz client ==")
@@ -303,6 +315,15 @@ async def main():
         del os.environ["MUSIC_DISCOVERY_WEEKLY_GB"]
         for (q, rs), old in zip(RESULTS.items(), sizes.values()):
             for r, size in zip(rs, old): r["size"] = size
+
+        print("== seeds for a new account ==")
+        mon, _notes = fresh("dry")
+        for periods, label in (({"this_month"}, "only this month"), ({"this_week"}, "only this week"), ({"quarter"}, "only the last quarter"),
+                               ({"all_time"}, "only all time"), (set(), "no statistics at all")):
+            MODE["periods"] = periods
+            found = await mon._candidates(time.time())
+            print(f"  {label:24} -> {[c['name'] for c in found][:3]}")
+        MODE["periods"] = {"this_year", "all_time"}
 
         print("== other cases ==")
         mon, notes = fresh("true")

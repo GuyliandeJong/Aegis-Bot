@@ -161,8 +161,10 @@ class ListenBrainzService:
     async def top_artists(self, period: str = "quarter", limit: int = 50) -> list[dict]:
         """
         [{"name", "plays", "mbid"}], most played first; "mbid" is "" when
-        ListenBrainz could not match the artist. period: week, month, quarter,
-        half_yearly, year, all_time.
+        ListenBrainz could not match the artist. period: this_week, this_month,
+        this_year (the current ones), week, month, quarter, half_yearly, year
+        (the last finished one: "quarter" is the last quarter, so a new
+        account has nothing there) or all_time.
         """
         found: list[dict] = []
 

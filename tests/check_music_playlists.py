@@ -36,7 +36,7 @@ ListenBrainzService.PAUSE = 0
 ListenBrainzService.API = f"http://127.0.0.1:{PORT}/1"
 ListenBrainzService.LABS = f"http://127.0.0.1:{PORT}/labs"
 
-MODE = {"few": False, "lb_fail": False, "create_fail": False, "owned": False}
+MODE = {"nostats": False, "few": False, "lb_fail": False, "create_fail": False, "owned": False}
 PLAYLISTS = {}     # id -> {"name", "owner", "entries": [(entry id, item id)]}
 LOG = []
 COUNTER = [0]
@@ -83,6 +83,8 @@ async def listens(request):
 
 
 async def stats(request):
+    if MODE["nostats"]:
+        return web.Response(status=204)
     return web.json_response({"payload": {"artists": ALL_TIME}})
 
 
@@ -308,6 +310,12 @@ async def main():
         PM.DiscoveryMonitor = DM.DiscoveryMonitor
         del os.environ["MUSIC_PLAYLISTS_DOWNLOAD"]
         out = await PM.PlaylistMonitor(Notes()).run(); print("  switched off again:", out["downloads"], "|", out["download_note"] == "")
+
+        print("== no statistics yet ==")
+        MODE["nostats"] = True
+        out = await monitor.run()
+        print("  notes:", {k: (m["tracks"], m["note"]) for k, m in out["mixes"].items() if k == "rediscover"}, "| the others:", {k: m["tracks"] > 0 for k, m in out["mixes"].items() if k != "rediscover"})
+        MODE["nostats"] = False
 
         print("== too few tracks ==")
         keep = {pid: numbers(pid) for pid in PLAYLISTS}; MODE["few"] = True

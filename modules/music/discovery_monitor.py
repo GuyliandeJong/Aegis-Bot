@@ -332,15 +332,35 @@ class DiscoveryMonitor(BaseMonitor):
         finally:
             await service.close()
 
+    # The periods the seeds are read from, the first one that has artists.
+    # "this_year", "this_month" and "this_week" are the current ones and are
+    # calculated first; "quarter" is the last finished quarter, so a new
+    # account has nothing there.
+    SEED_PERIODS = ("this_year", "this_month", "this_week", "quarter", "all_time")
+
+    async def _top(self, service: ListenBrainzService) -> list[dict]:
+        """The artists to start from: your most played, from the statistics when they exist."""
+        for period in self.SEED_PERIODS:
+            rows = await service.top_artists(period, 50)
+
+            if rows:
+                return rows
+
+        # No statistics yet (ListenBrainz calculates them after a while):
+        # the latest listens are there at once.
+        return await service.recent_artists(200)
+
     async def _candidates(self, now: float) -> list[dict]:
         """New artists similar to what is played, best first."""
         service = ListenBrainzService()
-        top = await service.top_artists("quarter", 50) or await service.top_artists("all_time", 50)
+        top = await self._top(service)
 
         if not top:
             return []
 
-        every = await service.top_artists("all_time", 1000)
+        # Everything played so far: the statistics, and the latest listens
+        # that the statistics of a new account do not hold yet.
+        every = await service.top_artists("all_time", 1000) + await service.recent_artists(1000)
         known = {discovery.normalise(a["name"]) for a in top + every}
         known |= {discovery.normalise(p["artist"]) for p in self.state["picked"]}
         known |= {key for key, when in self.state["skipped"].items() if now - float(when) < self.RETRY}

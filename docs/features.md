@@ -427,12 +427,17 @@ Needs the `music` module (`LISTENBRAINZ_USER` and `LISTENBRAINZ_TOKEN`, a
 free token from your ListenBrainz settings) and the torrents module with
 Jackett. It gives you new music without asking for it:
 
-1. The artists you played most in the last three months (ListenBrainz, the
-   top ten that it has an artist id for) are the seeds.
+1. The artists you played most (ListenBrainz, the top ten that it has an
+   artist id for) are the seeds. They come from the statistics of this
+   year, else this month, this week, the last quarter or all time, the
+   first that has artists, and from your latest 200 listens when ListenBrainz
+   has no statistics for you yet (a new account). The finished periods
+   (week, month, quarter, year) are empty until one has ended.
 2. Each seed's similar artists (ListenBrainz Labs) are the candidates,
    scored by how similar they are and how much you play the seed. Artists
-   already anywhere in your ListenBrainz history, and artists picked
-   before, are left out, so every pick is new to you.
+   already anywhere in your ListenBrainz history (the statistics and the
+   latest 1000 listens), and artists picked before, are left out, so every
+   pick is new to you.
 3. For a candidate the studio albums listened to most on ListenBrainz are
    searched exactly as `/torrent search` does for Music, lossless first.
    Live, greatest hits, remix, tribute and other compilation albums are
@@ -471,7 +476,7 @@ names the call that got the page.
 `/music picks` shows the recent picks and what is left of the week;
 `/music run` (administrators) picks now, in the current mode. What the
 bot reads of your listening is only the artist names, ids and play counts
-of your ListenBrainz statistics. Your listening reaches ListenBrainz
+of your ListenBrainz statistics and latest listens. Your listening reaches ListenBrainz
 through a scrobbler such as Pano Scrobbler, which can submit to it; an
 account with no listens gives no picks. An artist ListenBrainz has no
 artist id for cannot be a seed, and the dataset name for similar artists
@@ -542,8 +547,10 @@ started.
 The mixes need listening on ListenBrainz and music you own: artists you
 only stream (Tidal) are not in the library and cannot be in a mix, so the
 mixes grow as the library does. A new account has listens at once; the
-statistics the "Rediscover" mix uses exist once ListenBrainz has calculated
-them (it requests them once a day), and until then that mix is skipped.
+statistics the "Rediscover" mix uses (all time) exist once ListenBrainz has
+calculated them, which can take a while for a new account. Until then that
+mix says "ListenBrainz has no artists for this mix yet" and the other two
+are written as usual.
 
 ### Watchlist
 

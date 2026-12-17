@@ -289,7 +289,9 @@ there when it gets such a check.
   `Folder = +` before 21 and `Attributes = D` after); both are handled.
 - `modules/music/listenbrainz_service.py` reads `/1/stats/user/<user>/artists`
   (`payload.artists[]` with `artist_name`, `artist_mbid`, `listen_count`;
-  HTTP 204 for no statistics), `labs.api.listenbrainz.org/similar-artists/json`
+  HTTP 204 for no statistics; the `this_*` ranges are the current period and
+  the others the last finished one, so a new account has data only in
+  `this_week` and `this_month`), `labs.api.listenbrainz.org/similar-artists/json`
   (a list with `artist_mbid`, `name`, `score`) and
   `/1/popularity/top-release-groups-for-artist/<mbid>` (a list with
   `release_group.name`, `release_group.type`, `total_listen_count`; it

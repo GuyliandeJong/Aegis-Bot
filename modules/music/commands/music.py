@@ -17,6 +17,25 @@ from utils.formatting import format_bytes
 from utils.logger import logger
 
 
+# Progress messages are shown at most this often (seconds): Discord limits
+# how fast a reply can be edited, and a step that lasts a moment is not worth a message.
+PROGRESS_GAP = 1.0
+
+
+def progress_for(interaction: discord.Interaction):
+    """A function that shows a step in the reply of a deferred command."""
+    last = [0.0]
+
+    async def show(text: str) -> None:
+        if time.monotonic() - last[0] < PROGRESS_GAP:
+            return
+
+        last[0] = time.monotonic()
+        await interaction.edit_original_response(content=text)
+
+    return show
+
+
 def guarded(command):
     """Answer something whatever goes wrong in a command."""
 
@@ -30,7 +49,8 @@ def guarded(command):
 
             try:
                 if interaction.response.is_done():
-                    await interaction.followup.send(message, ephemeral=True)
+                    # The reply may show a step that will never finish.
+                    await interaction.edit_original_response(content=message)
                 else:
                     await interaction.response.send_message(message, ephemeral=True)
             except Exception:
@@ -139,17 +159,17 @@ class MusicCog(commands.Cog):
             return
 
         await interaction.response.defer(ephemeral=True)
-        outcome = await monitor.run()
+        outcome = await monitor.run(progress_for(interaction))
         picks = outcome["added"] or outcome["would"]
 
         if not picks:
-            await interaction.followup.send(outcome["note"] or "Nothing was picked.", ephemeral=True)
+            await interaction.edit_original_response(content=outcome["note"] or "Nothing was picked.")
             return
 
         verb = "Added" if outcome["added"] else "Would add (preview, nothing downloaded)"
         lines = [f"{verb} {len(picks)} album{'s' if len(picks) != 1 else ''}; the details are in the alert channel."]
         lines += [f"- {discord.utils.escape_markdown(p['artist'])} — {discord.utils.escape_markdown(p['album'])}" for p in picks]
-        await interaction.followup.send("\n".join(lines), ephemeral=True)
+        await interaction.edit_original_response(content="\n".join(lines))
 
     @music.command(name="mixes", description="Rebuild the daily mixes in Jellyfin now (administrators).")
     @guarded
@@ -169,7 +189,7 @@ class MusicCog(commands.Cog):
             return
 
         await interaction.response.defer(ephemeral=True)
-        await interaction.followup.send(mixes_text(await monitor.run()), ephemeral=True)
+        await interaction.edit_original_response(content=mixes_text(await monitor.run(progress_for(interaction))))
 
 
 async def setup(bot: commands.Bot):

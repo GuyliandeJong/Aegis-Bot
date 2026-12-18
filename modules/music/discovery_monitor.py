@@ -14,6 +14,7 @@ from core.base_monitor import BaseMonitor
 from modules.jellyfin import music_library
 from modules.jellyfin.jellyfin_service import JellyfinService
 from modules.music import discovery
+from modules.music.progress import Progress, say
 from modules.music.listenbrainz_service import ListenBrainzError, ListenBrainzService
 from modules.torrents.jackett_service import magnet_of
 from modules.torrents.qbittorrent_service import QBittorrentService
@@ -137,7 +138,7 @@ class DiscoveryMonitor(BaseMonitor):
 
         await self.run()
 
-    async def run(self) -> dict:
+    async def run(self, progress: Progress = None) -> dict:
         """
         One round of picking. Returns {"added": [...], "would": [...],
         "note": why nothing was picked or ""}; each pick is {"artist",
@@ -166,6 +167,7 @@ class DiscoveryMonitor(BaseMonitor):
         # A failed run is tried again in an hour, not tomorrow.
         self.state["last_run"] = now
         started = time.monotonic()
+        await say(progress, "Reading your listening from ListenBrainz and looking for similar artists…")
 
         try:
             found = await self._candidates(now)
@@ -184,7 +186,7 @@ class DiscoveryMonitor(BaseMonitor):
             logger.info("[MusicDiscovery] No candidates; reading ListenBrainz took %.0f s.", reading)
             return outcome
 
-        outcome = await self._download(found, mode, now, self.PER_RUN, outcome, searcher)
+        outcome = await self._download(found, mode, now, self.PER_RUN, outcome, searcher, progress)
         logger.info(
             "[MusicDiscovery] Run took %.0f s: %.0f s reading ListenBrainz (%d candidates), %.0f s searching and adding.",
             time.monotonic() - started, reading, len(found), time.monotonic() - started - reading,
@@ -192,7 +194,7 @@ class DiscoveryMonitor(BaseMonitor):
 
         return outcome
 
-    async def fetch(self, found: list[dict], per_run: int = PER_RUN) -> dict:
+    async def fetch(self, found: list[dict], per_run: int = PER_RUN, progress: Progress = None) -> dict:
         """
         Download an album for each artist in `found` ([{"name", "mbid",
         "because"}], best first), within the same weekly limits as the
@@ -226,9 +228,11 @@ class DiscoveryMonitor(BaseMonitor):
             outcome["note"] = "No artist to look for."
             return outcome
 
-        return await self._download(found, "true", now, per_run, outcome, searcher)
+        return await self._download(found, "true", now, per_run, outcome, searcher, progress)
 
-    async def _download(self, found: list[dict], mode: str, now: float, per_run: int, outcome: dict, searcher) -> dict:
+    async def _download(
+        self, found: list[dict], mode: str, now: float, per_run: int, outcome: dict, searcher, progress: Progress = None
+    ) -> dict:
         """Look for an album of each artist in `found` and add (or, in preview, name) up to `per_run`."""
         max_bytes = max(1, _int("MUSIC_DISCOVERY_MAX_ALBUM_GB", 2, 1)) * GIB
         albums_left, bytes_left = discovery.room(
@@ -268,6 +272,7 @@ class DiscoveryMonitor(BaseMonitor):
                     break
 
                 searches += 1
+                await say(progress, f"Looking for a release of {artist} — {album} ({len(outcome['added']) + len(outcome['would'])} of {target} found)…")
                 release = await self._release(searcher, artist, album, min(max_bytes, bytes_left))
 
                 if self.PAUSE:
@@ -299,6 +304,7 @@ class DiscoveryMonitor(BaseMonitor):
             result = pick.pop("_result")
 
             if mode == "true":
+                await say(progress, f"Adding {artist} — {pick['album']} to qBittorrent…")
                 added = await self._add(result)
 
                 if not added:

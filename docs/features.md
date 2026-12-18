@@ -485,6 +485,12 @@ Each run writes one line to the log with how long it took, split into
 reading ListenBrainz and searching (`Run took 52 s: 20 s reading
 ListenBrainz (8 candidates), 32 s searching and adding.`).
 
+`/music run` and `/music mixes` take a while (a minute or more when new
+artists are searched), so their reply shows the step they are on ("Reading
+your latest listens from ListenBrainz…", "Building Daily Mix - Similar (2 of
+3)…", "Looking for a release of Artist — Album…") and is replaced by the
+result when they finish. A step shorter than a second is not shown.
+
 `/music picks` shows the recent picks and what is left of the week;
 `/music run` (administrators) picks now, in the current mode. What the
 bot reads of your listening is only the artist names, ids and play counts

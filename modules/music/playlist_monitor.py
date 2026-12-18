@@ -10,6 +10,7 @@ from config.paths import DATA_DIR
 from core.base_monitor import BaseMonitor
 from modules.jellyfin.jellyfin_service import JellyfinDownloadError, JellyfinService
 from modules.music import playlists
+from modules.music.progress import Progress, say
 from modules.music.discovery_monitor import DiscoveryMonitor
 from modules.music.listenbrainz_service import ListenBrainzError, ListenBrainzService
 from utils.logger import logger
@@ -119,7 +120,7 @@ class PlaylistMonitor(BaseMonitor):
 
         await self.run()
 
-    async def run(self) -> dict:
+    async def run(self, progress: Progress = None) -> dict:
         """
         Rebuild the mixes now. Returns {"note": why nothing was done or "",
         "mixes": {key: {"name", "tracks", "artists", "note"}}}.
@@ -129,7 +130,7 @@ class PlaylistMonitor(BaseMonitor):
         service = JellyfinService()
 
         try:
-            await self._build(service, outcome)
+            await self._build(service, outcome, progress)
         except (ListenBrainzError, JellyfinDownloadError) as ex:
             outcome["note"] = str(ex)
             logger.warning("[MusicPlaylists] %s", ex)
@@ -154,7 +155,7 @@ class PlaylistMonitor(BaseMonitor):
 
         return outcome
 
-    async def _build(self, service: JellyfinService, outcome: dict) -> None:
+    async def _build(self, service: JellyfinService, outcome: dict, progress: Progress = None) -> None:
         primary = service.primary_server()
 
         if primary is None:
@@ -165,6 +166,7 @@ class PlaylistMonitor(BaseMonitor):
             outcome["note"] = "JELLYFIN_1_USER is not set: the playlists belong to that Jellyfin user."
             return
 
+        await say(progress, f"Reading the music library of {primary.name}…")
         user_id = await service.find_user_id(primary.name, primary.user)
 
         if not user_id:
@@ -178,6 +180,7 @@ class PlaylistMonitor(BaseMonitor):
             return
 
         lb = ListenBrainzService()
+        await say(progress, "Reading your latest listens from ListenBrainz…")
         recent = await lb.recent_artists(self.LISTENS)
         mine = playlists.seeds(recent, self.SEEDS)
 
@@ -186,16 +189,17 @@ class PlaylistMonitor(BaseMonitor):
             return
 
         known = {playlists.normalise(a["name"]) for a in mine}
-        wanted = {
-            "favourites": mine,
-            "similar": await self._similar(lb, mine, known),
-            "rediscover": await self._rediscover(lb, known),
-        }
+        await say(progress, "Finding artists similar to the ones you play…")
+        similar = await self._similar(lb, mine, known)
+        await say(progress, "Reading your all-time statistics from ListenBrainz…")
+        rediscover = await self._rediscover(lb, known)
+        wanted = {"favourites": mine, "similar": similar, "rediscover": rediscover}
         size = _int("MUSIC_PLAYLISTS_SIZE", 30, 10, 100)
 
         wanted_not_owned: list[dict] = []
 
-        for key, name in playlists.NAMES.items():
+        for number, (key, name) in enumerate(playlists.NAMES.items(), 1):
+            await say(progress, f"Building {name} ({number} of {len(playlists.NAMES)})…")
             artists = playlists.owned(wanted[key], library)
             lacking = playlists.missing(wanted[key], library)
             mix = {"name": name, "tracks": 0, "artists": [], "missing": [a["name"] for a in lacking[:5]], "note": ""}
@@ -240,9 +244,10 @@ class PlaylistMonitor(BaseMonitor):
         elif not wanted_not_owned:
             logger.info("[MusicPlaylists] The mix downloads are on, but no artist the mixes want is missing from the library.")
         else:
-            await self._download(wanted_not_owned, outcome)
+            await say(progress, f"Looking for albums of the {len(wanted_not_owned)} artists you play and do not own…")
+            await self._download(wanted_not_owned, outcome, progress)
 
-    async def _download(self, wanted: list[dict], outcome: dict) -> None:
+    async def _download(self, wanted: list[dict], outcome: dict, progress: Progress = None) -> None:
         """
         Download an album for the artists the mixes want and the library
         lacks: the ones you play first, then the similar ones. Never fails
@@ -260,7 +265,7 @@ class PlaylistMonitor(BaseMonitor):
         per_night = _int("MUSIC_PLAYLISTS_DOWNLOAD_ALBUMS", 2, 1, 5)
 
         try:
-            result = await DiscoveryMonitor(self.notification_service).fetch(candidates[:15], per_night)
+            result = await DiscoveryMonitor(self.notification_service).fetch(candidates[:15], per_night, progress)
         except Exception as ex:
             logger.exception("[MusicPlaylists] The downloads failed: %s", ex)
             outcome["download_note"] = f"The downloads failed ({type(ex).__name__})."

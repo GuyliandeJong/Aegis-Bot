@@ -189,12 +189,17 @@ DM.remember = lambda h, user: REMEMBERED.append((h, user))
 class Interaction:
     def __init__(self, admin=True):
         self.user = types.SimpleNamespace(id=1, guild_permissions=types.SimpleNamespace(administrator=admin))
-        self.log = []
+        self.log = []; self.edits = []
+        self.edit_original_response = self._e
         self.response = types.SimpleNamespace(defer=self._d, send_message=self._s, is_done=lambda: bool(self.log))
         self.followup = types.SimpleNamespace(send=self._f)
     async def _d(self, **k): self.log.append(("defer",))
     async def _s(self, content=None, **k): self.log.append(("send", content))
     async def _f(self, content=None, **k): self.log.append(("follow", content))
+    async def _e(self, content=None, **k):
+        self.edits.append(content)
+        if self.log and self.log[-1][0] == "follow": self.log[-1] = ("follow", content)
+        else: self.log.append(("follow", content))
 
 
 def fresh(mode):
@@ -286,6 +291,14 @@ async def main():
         week = [{"time": 1000, "size": 3 * GIB}, {"time": 1000 + 3 * 86400, "size": GIB}, {"time": 1000 - 8 * 86400, "size": 9 * GIB}]
         print("  room:", D.room(week, 1000 + 4 * 86400, 5, 10 * GIB), "| full:", D.room(week, 1000 + 4 * 86400, 2, 4 * GIB))
 
+        print("== progress ==")
+        steps = []
+        async def record(text): steps.append(text)
+        mon, _n = fresh("true"); await mon.run(record)
+        print("  steps of a run:", steps)
+        async def broken(text): raise RuntimeError("Discord says no")
+        mon, _n = fresh("dry"); out = await mon.run(broken)
+        print("  a progress message that fails does not stop the run:", [(p["artist"], p["album"]) for p in out["would"]])
         print("== preview mode ==")
         mon, notes = fresh("dry")
         import logging
@@ -428,6 +441,7 @@ async def main():
         os.environ["LISTENBRAINZ_TOKEN"] = saved
         MC.NotificationService = lambda bot: notes
         mon, notes = fresh("dry")
+        MC.PROGRESS_GAP = 0; i = Interaction(); await cog.run.callback(cog, i); print("  edits of the reply before the result:", len(i.edits) - 1, "| first:", i.edits[0].split("…")[0], "| the result stays last:", i.edits[-1] == i.log[-1][1]); MC.PROGRESS_GAP = 1.0
         i = Interaction(); await cog.run.callback(cog, i); print("  run in preview:", i.log[1][1].replace("\n", " / "), "| posted:", notes.sent[0][0])
         mon, notes = fresh("true")
         i = Interaction(); await cog.run.callback(cog, i); print("  run:", i.log[1][1].replace("\n", " / "), "| qBittorrent:", len(Qbt.added))

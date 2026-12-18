@@ -315,7 +315,7 @@ async def main():
         Qbt.fail = False
         out = await PM.PlaylistMonitor(Notes(torrents=False)).run(); print("  no torrents module:", out["downloads"], "|", out["download_note"], "| the mixes still written:", [m["note"] for m in out["mixes"].values()])
         class Broken(DM.DiscoveryMonitor):
-            async def fetch(self, found, per_run=2): raise RuntimeError("boom")
+            async def fetch(self, found, per_run=2, progress=None): raise RuntimeError("boom")
         PM.DiscoveryMonitor = Broken
         out = await PM.PlaylistMonitor(Notes()).run(); print("  an unexpected error:", out["download_note"], "| the night still counts:", out["note"] == "", "| the mixes still written:", [m["note"] for m in out["mixes"].values()])
         PM.DiscoveryMonitor = DM.DiscoveryMonitor
@@ -365,12 +365,16 @@ async def main():
         print("== the command ==")
         class Interaction:
             def __init__(self, admin=True):
-                self.user = types.SimpleNamespace(id=1, guild_permissions=types.SimpleNamespace(administrator=admin)); self.log = []
+                self.user = types.SimpleNamespace(id=1, guild_permissions=types.SimpleNamespace(administrator=admin)); self.log = []; self.edits = []; self.edit_original_response = self._e
                 self.response = types.SimpleNamespace(defer=self._d, send_message=self._s, is_done=lambda: bool(self.log))
                 self.followup = types.SimpleNamespace(send=self._f)
             async def _d(self, **k): self.log.append(("defer",))
             async def _s(self, content=None, **k): self.log.append(("send", content))
             async def _f(self, content=None, **k): self.log.append(("follow", content))
+            async def _e(self, content=None, **k):
+                self.edits.append(content)
+                if self.log and self.log[-1][0] == "follow": self.log[-1] = ("follow", content)
+                else: self.log.append(("follow", content))
         cog = MC.MusicCog(types.SimpleNamespace())
         MC.NotificationService = lambda bot: None
         if PM.PlaylistMonitor.STATE_FILE.exists(): PM.PlaylistMonitor.STATE_FILE.unlink()
@@ -380,6 +384,19 @@ async def main():
         saved = os.environ.pop("LISTENBRAINZ_TOKEN"); i = Interaction(); await cog.mixes.callback(cog, i); print("  without a token:", i.log[0][1]); os.environ["LISTENBRAINZ_TOKEN"] = saved
         i = Interaction(); await cog.mixes.callback(cog, i); lines = i.log[1][1].split("\n")
         print("  run:", len(lines), "lines |", [line.split(":")[0] for line in lines], "|", [line.split(": ")[1].split(",")[0] for line in lines])
+        MC.PROGRESS_GAP = 0
+        i = Interaction(); await cog.mixes.callback(cog, i)
+        print("  the reply was edited", len(i.edits) - 1, "times before the result:", [e.split("…")[0] for e in i.edits[:-1]][:3], "... | the last edit is the result:", i.edits[-1] == i.log[-1][1] and i.edits[-1].startswith("**Daily Mix"))
+        steps = []
+        async def record(text): steps.append(text)
+        os.environ["MUSIC_PLAYLISTS_DOWNLOAD"] = "true"
+        await PM.PlaylistMonitor(Notes()).run(record)
+        print("  steps of a run:", steps)
+        os.environ["MUSIC_PLAYLISTS_DOWNLOAD"] = "false"
+        async def broken(text): raise RuntimeError("Discord says no")
+        out = await PM.PlaylistMonitor(Notes()).run(broken)
+        print("  a progress message that fails does not stop the run:", sorted(out["mixes"]))
+        MC.PROGRESS_GAP = 1.0
         print("  text of a failure:", MC.mixes_text({"note": "Jellyfin is not set up.", "mixes": {}}), "| nothing:", MC.mixes_text({"note": "", "mixes": {}}))
     finally:
         await runner.cleanup()

@@ -177,8 +177,11 @@ async def playlist_items(request):
 async def add_items(request):
     p = PLAYLISTS.get(request.match_info["id"])
     if p is None: return web.Response(status=404)
-    LOG.append(("add", request.match_info["id"], request.query["userId"]))
-    p["entries"] += [entry(i) for i in request.query["ids"].split(",")]
+    # Jellyfin (10.10) ignores a track that is already in the playlist.
+    have = {i for _e, i in p["entries"]}
+    fresh = [i for i in dict.fromkeys(request.query["ids"].split(",")) if i not in have]
+    LOG.append(("add", request.match_info["id"], request.query["userId"], len(fresh)))
+    p["entries"] += [entry(i) for i in fresh]
     return web.Response(status=204)
 
 
@@ -241,7 +244,22 @@ async def main():
         out = await PM.PlaylistMonitor().run()
         print("  notes:", [m["note"] for m in out["mixes"].values()], "| playlists made in all:", len(PLAYLISTS), "| creates:", sum(e[0] == "create" for e in LOG))
         print("  same ids, old entries removed, no doubles:", all(len(p["entries"]) == len({i for _, i in p["entries"]}) for p in PLAYLISTS.values()), "|", sorted(len(p["entries"]) for p in PLAYLISTS.values()))
-        print("  added before removing:", [e[0] for e in LOG if e[0] in {"add", "remove"}][:2], "| added as the owner:", {e[2] for e in LOG if e[0] == "add"})
+        print("  the same tracks again: nothing added or removed:", [e[0] for e in LOG if e[0] in {"add", "remove"}] == [])
+
+        print("== a refill that shares tracks with the playlist ==")
+        S = JellyfinService()
+        made = await S.create_playlist("Home", "u1", "Overlap", ["t1", "t2", "t3"])
+        entries = await S.playlist_entries("Home", "u1", made)
+        LOG.clear()
+        ok = await S.replace_playlist("Home", "u1", made, ["t2", "t3", "t4", "t5"], entries)
+        after = await S.playlist_entries("Home", "u1", made)
+        print("  ok:", ok, "| now holds:", sorted(i for i, _e in after), "| added:", [e[3] for e in LOG if e[0] == "add"], "| removed:", [e[1] for e in LOG if e[0] == "remove"], "| added as the owner:", {e[2] for e in LOG if e[0] == "add"})
+        again = await S.replace_playlist("Home", "u1", made, ["t5", "t4", "t2", "t3"], await S.playlist_entries("Home", "u1", made))
+        print("  the same tracks in another order:", again, "|", sorted(i for i, _e in await S.playlist_entries("Home", "u1", made)))
+        PLAYLISTS[made]["entries"].append(entry("t2"))
+        await S.replace_playlist("Home", "u1", made, ["t2", "t3", "t4", "t5"], await S.playlist_entries("Home", "u1", made))
+        print("  a track that is in the playlist twice is kept once:", sorted(i for i, _e in await S.playlist_entries("Home", "u1", made)))
+        PLAYLISTS.pop(made)
 
         print("== the id is lost ==")
         monitor = PM.PlaylistMonitor(); monitor.state["ids"] = {}; monitor.save_state(); LOG.clear()

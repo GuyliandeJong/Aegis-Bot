@@ -526,8 +526,10 @@ thirty. A mix can still fall short when the artists have fewer tracks than
 that. A mix with fewer than five tracks is left as it was.
 
 The playlists are created the first time and refilled after, so a playlist
-pinned in Symfonium or Feishin stays. The new tracks are added before the old
-ones are removed. If the stored playlist is gone, the bot looks for the
+pinned in Symfonium or Feishin stays. The tracks that are new are added
+before the ones that are no longer wanted are removed; a track that stays
+is left where it is, because Jellyfin does not add a track that is already
+in a playlist. If the stored playlist is gone, the bot looks for the
 user's playlist with that name before it makes another. It changes nothing
 but these three playlists, and a playlist of someone else with the same name
 is never touched. Nothing is posted when a night goes well; a night that

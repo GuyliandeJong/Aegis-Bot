@@ -458,10 +458,11 @@ class JellyfinService:
         server_name: str,
         user_id: str,
         playlist_id: str,
-    ) -> list[str] | None:
+    ) -> list[tuple[str, str]] | None:
         """
-        The entry ids (not the item ids) of a playlist, in order; None
-        when the playlist is not there any more.
+        The tracks of a playlist, in order, as (item id, entry id); the entry
+        id is what removing one needs. None when the playlist is not there
+        any more.
         """
         status, data = await self._request_json(
             server_name,
@@ -478,7 +479,7 @@ class JellyfinService:
             raise JellyfinDownloadError("The playlist could not be read.")
 
         return [
-            str(item["PlaylistItemId"])
+            (str(item.get("Id") or ""), str(item["PlaylistItemId"]))
             for item in data.get("Items") or []
             if isinstance(item, dict) and item.get("PlaylistItemId")
         ]
@@ -515,32 +516,48 @@ class JellyfinService:
         user_id: str,
         playlist_id: str,
         ids: list[str],
-        old_entries: list[str],
+        old_entries: list[tuple[str, str]],
     ) -> bool:
         """
-        Put new tracks in a playlist and take the old entries out. The new
-        tracks go in first, so a failed call leaves the old list intact.
+        Make a playlist hold `ids`: the tracks that are not in it yet go in
+        first, so a failed call leaves the old list intact, then the entries
+        that are not wanted any more come out. A track that is wanted and
+        already there stays: Jellyfin ignores a track that is already in a
+        playlist when it is added, so taking out "all the old entries" would
+        take it out for good.
         """
         quoted = quote(playlist_id, safe="")
+        wanted = set(ids)
+        present = {item for item, _entry in old_entries}
+        to_add = [i for i in dict.fromkeys(ids) if i not in present]
+        seen: set[str] = set()
+        to_remove: list[str] = []
 
-        for start in range(0, len(ids), 50):
+        for item, entry in old_entries:
+            # Not wanted any more, or a second copy of one that is.
+            if item not in wanted or item in seen:
+                to_remove.append(entry)
+
+            seen.add(item)
+
+        for start in range(0, len(to_add), 50):
             status, _ = await self._request_json(
                 server_name,
                 "POST",
                 f"/Playlists/{quoted}/Items?"
-                + urlencode({"ids": ",".join(ids[start:start + 50]), "userId": user_id}),
+                + urlencode({"ids": ",".join(to_add[start:start + 50]), "userId": user_id}),
                 timeout=60,
             )
 
             if status not in {200, 204}:
                 return False
 
-        for start in range(0, len(old_entries), 50):
+        for start in range(0, len(to_remove), 50):
             status, _ = await self._request_json(
                 server_name,
                 "DELETE",
                 f"/Playlists/{quoted}/Items?"
-                + urlencode({"entryIds": ",".join(old_entries[start:start + 50])}),
+                + urlencode({"entryIds": ",".join(to_remove[start:start + 50])}),
                 timeout=60,
             )
 

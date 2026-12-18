@@ -15,6 +15,7 @@ from modules.jellyfin import music_library
 from modules.jellyfin.jellyfin_service import JellyfinService
 from modules.music import discovery
 from modules.music.listenbrainz_service import ListenBrainzError, ListenBrainzService
+from modules.torrents.jackett_service import magnet_of
 from modules.torrents.qbittorrent_service import QBittorrentService
 from modules.torrents.torrent_requesters import remember
 from utils.formatting import format_bytes
@@ -426,9 +427,10 @@ class DiscoveryMonitor(BaseMonitor):
 
     @staticmethod
     async def _add(result: dict) -> str | None:
-        url = result.get("magnet") or result.get("source_url")
+        url = await magnet_of(result)
 
         if not url:
+            logger.warning("[MusicDiscovery] No magnet link for '%s'.", str(result.get("title") or "")[:80])
             return None
 
         service = QBittorrentService()

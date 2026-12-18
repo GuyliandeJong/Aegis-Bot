@@ -359,6 +359,27 @@ async def main():
             print(f"  {label:24} -> {[c['name'] for c in found][:3]}")
         MODE["periods"] = {"this_year", "all_time"}
 
+        print("== a release that has only a Jackett download URL ==")
+        import modules.torrents.jackett_service as JS
+        calls = []
+        class FakeJackett:
+            async def resolve_result(self, result):
+                calls.append(result.get("source_url"))
+                if "gone" not in str(result.get("source_url")):
+                    result["magnet"] = "magnet:?xt=urn:btih:resolved1&dn=x"
+                return result
+            async def close(self): pass
+        real_jackett = JS.JackettService; JS.JackettService = FakeJackett
+        Qbt.added.clear()
+        added = await DM.DiscoveryMonitor._add({"title": "1337x release", "magnet": "", "source_url": "http://jackett.example/dl/abc"})
+        print("  url only:", added, "| given to qBittorrent:", [m[0][:30] for m in Qbt.added], "| resolved:", calls)
+        Qbt.added.clear(); calls.clear()
+        added = await DM.DiscoveryMonitor._add({"title": "dead link", "magnet": "", "source_url": "http://jackett.example/dl/gone"})
+        print("  url that gives no magnet:", added, "| added:", Qbt.added, "| asked Jackett:", len(calls))
+        added = await DM.DiscoveryMonitor._add({"title": "with magnet", "magnet": "magnet:?xt=urn:btih:own12345", "source_url": "http://jackett.example/dl/x"})
+        print("  with its own magnet:", added, "| Jackett not asked:", len(calls) == 1)
+        Qbt.added.clear(); JS.JackettService = real_jackett
+
         print("== other cases ==")
         mon, notes = fresh("true")
         Qbt.existing.append("aaaa1111")

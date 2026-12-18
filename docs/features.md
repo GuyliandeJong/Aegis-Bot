@@ -454,7 +454,9 @@ Jackett. It gives you new music without asking for it:
    it is not a discography, someone is seeding it and it states a size
    within `MUSIC_DISCOVERY_MAX_ALBUM_GB` (default 2). It goes into
    qBittorrent in the Music category and is reported like any other
-   download.
+   download. A release that Jackett gives only as a download URL (1337x and
+   others) is turned into a magnet link first, as the search does when you
+   pick it; the GameVault auto-download does the same.
 
 ```text
 MUSIC_DISCOVERY=dry            # dry (default), true or false

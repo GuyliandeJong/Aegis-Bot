@@ -719,3 +719,29 @@ class JackettService:
         return list(
             deduplicated.values()
         ), errors
+
+
+async def magnet_of(result: dict) -> str:
+    """
+    A magnet link for a search result: its own, or the one its Jackett
+    download URL redirects to (1337x and other indexers give only the URL,
+    which qBittorrent cannot add). An empty string when there is none.
+    """
+    magnet = str(result.get("magnet") or "").strip()
+
+    if magnet.lower().startswith("magnet:?"):
+        return magnet
+
+    service = JackettService()
+
+    try:
+        resolved = await service.resolve_result(dict(result))
+    except Exception as ex:
+        logger.warning("[Jackett] A download URL could not be turned into a magnet link: %s", type(ex).__name__)
+        return ""
+    finally:
+        await service.close()
+
+    magnet = str(resolved.get("magnet") or "").strip()
+
+    return magnet if magnet.lower().startswith("magnet:?") else ""

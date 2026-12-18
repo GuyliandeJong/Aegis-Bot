@@ -235,7 +235,11 @@ class PlaylistMonitor(BaseMonitor):
                 mix["note"] = str(ex)
                 mix["failed"] = True
 
-        if self.downloads() and wanted_not_owned:
+        if not self.downloads():
+            logger.info("[MusicPlaylists] The mix downloads are off (MUSIC_PLAYLISTS_DOWNLOAD).")
+        elif not wanted_not_owned:
+            logger.info("[MusicPlaylists] The mix downloads are on, but no artist the mixes want is missing from the library.")
+        else:
             await self._download(wanted_not_owned, outcome)
 
     async def _download(self, wanted: list[dict], outcome: dict) -> None:
@@ -264,6 +268,10 @@ class PlaylistMonitor(BaseMonitor):
 
         outcome["downloads"] = [{"artist": p["artist"], "album": p["album"], "release": p["release"]} for p in result["added"]]
         outcome["download_note"] = result["note"]
+        logger.info(
+            "[MusicPlaylists] Mix downloads: %d artists wanted, %d album(s) started%s.",
+            len(candidates[:15]), len(result["added"]), f" ({result['note']})" if result["note"] else "",
+        )
 
     async def _similar(self, lb: ListenBrainzService, mine: list[dict], known: set[str]) -> list[dict]:
         seeds = [a for a in mine if a.get("mbid")][: self.SIMILAR_SEEDS]

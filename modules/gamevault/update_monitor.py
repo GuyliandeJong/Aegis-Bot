@@ -9,7 +9,7 @@ from core.base_monitor import BaseMonitor
 from modules.gamevault import tracking, update_engine
 from modules.gamevault.gamevault_service import GameVaultError, GameVaultService
 from modules.gamevault.update_view import MAX_LISTED, UpdatesView, describe
-from modules.torrents.jackett_service import JackettService
+from modules.torrents.jackett_service import JackettService, magnet_of
 from modules.torrents.qbittorrent_service import QBittorrentService
 from modules.torrents.torrent_requesters import remember
 from utils.logger import logger
@@ -205,7 +205,7 @@ class UpdateMonitor(BaseMonitor):
         if info_hash and info_hash in have:
             return "Already in qBittorrent."
 
-        url = result.get("magnet") or result.get("source_url")
+        url = await magnet_of(result)
 
         if not url:
             return ""

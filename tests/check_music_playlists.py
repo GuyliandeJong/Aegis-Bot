@@ -277,14 +277,25 @@ async def main():
         os.environ["MUSIC_PLAYLISTS_DOWNLOAD"] = "true"
         if DM.DiscoveryMonitor.STATE_FILE.exists(): DM.DiscoveryMonitor.STATE_FILE.unlink()
         notes = Notes(); Searcher.searched.clear()
+        import logging, re
+        from utils.logger import logger as plog
+        class Hear(logging.Handler):
+            def __init__(self): super().__init__(); self.lines = []
+            def emit(self, record): self.lines.append(record.getMessage())
+        hear = Hear(); plog.addHandler(hear); level = (plog.level, plog.propagate); plog.setLevel(logging.INFO); plog.propagate = False
         out = await PM.PlaylistMonitor(notes).run()
         print("  downloads:", [(d["artist"], d["album"]) for d in out["downloads"]], "| note:", repr(out["download_note"]))
+        print("  logged:", [line for line in hear.lines if "MusicPlaylists" in line])
         print("  searched, without the artist that has no id:", Searcher.searched, "| qBittorrent:", [(m[0][-8:], m[1]) for m in Qbt.added])
         print("  the alert:", notes.sent[0][0], "| because:", [line.split("because you play ")[1] for line in notes.sent[0][1].split("\n") if "because" in line])
         print("  the mixes were written first:", {k: m["note"] for k, m in out["mixes"].items()})
         text = MC.mixes_text(out)
         print("  in the command text:", [line for line in text.split("\n") if line.startswith("Downloading")])
         print("  one record for the weekly limit:", [(p["artist"], p["album"]) for p in json.loads(DM.DiscoveryMonitor.STATE_FILE.read_text())["picked"]])
+        hear.lines.clear(); os.environ["MUSIC_PLAYLISTS_DOWNLOAD"] = "false"
+        await PM.PlaylistMonitor(Notes()).run()
+        print("  logged while off:", [line for line in hear.lines if "MusicPlaylists" in line])
+        os.environ["MUSIC_PLAYLISTS_DOWNLOAD"] = "true"; plog.removeHandler(hear); plog.setLevel(level[0]); plog.propagate = level[1]
         Qbt.added.clear(); Searcher.searched.clear()
         os.environ["MUSIC_DISCOVERY_WEEKLY_ALBUMS"] = "2"
         out = await PM.PlaylistMonitor(Notes()).run()

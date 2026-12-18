@@ -518,9 +518,12 @@ Jellyfin server 1:
 
 Tracks come only from the library: an artist is found by its MusicBrainz id
 when Jellyfin has one, otherwise by its name (case, accents and punctuation
-ignored). Each artist adds up to three random tracks, one artist after the
-other, up to `MUSIC_PLAYLISTS_SIZE` tracks (default 30, 10 to 100). A mix
-with fewer than five tracks is left as it was.
+ignored). Each artist adds three random tracks, one artist after the other,
+up to `MUSIC_PLAYLISTS_SIZE` tracks (default 30, 10 to 100). With few artists
+in the library each adds more (the size shared out, at most ten) so the mix
+can still reach its size: three artists give ten tracks of each for a mix of
+thirty. A mix can still fall short when the artists have fewer tracks than
+that. A mix with fewer than five tracks is left as it was.
 
 The playlists are created the first time and refilled after, so a playlist
 pinned in Symfonium or Feishin stays. The new tracks are added before the old

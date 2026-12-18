@@ -218,14 +218,17 @@ class PlaylistMonitor(BaseMonitor):
 
             pools, used = [], []
 
-            for artist in artists[: self.SEEDS]:
-                tracks = await service.artist_tracks(primary.name, artist["Id"], user_id, playlists.PER_ARTIST)
+            artists = artists[: self.SEEDS]
+            per_artist = playlists.per_artist_for(len(artists), size)
+
+            for artist in artists:
+                tracks = await service.artist_tracks(primary.name, artist["Id"], user_id, per_artist)
 
                 if tracks:
                     pools.append(tracks)
                     used.append(str(artist.get("Name") or ""))
 
-            chosen = playlists.interleave(pools, size)
+            chosen = playlists.interleave(pools, size, per_artist)
             mix["tracks"] = len(chosen)
             mix["artists"] = used[:5]
 

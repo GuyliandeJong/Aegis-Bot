@@ -211,6 +211,7 @@ async def main():
         os.environ["LISTENBRAINZ_USER"] = "quiet"; print("  no listens:", await ListenBrainzService().recent_artists(200)); os.environ["LISTENBRAINZ_USER"] = "listener"
 
         print("== choosing ==")
+        print("  tracks of each artist for a mix of 30:", {n: P.per_artist_for(n, 30) for n in (0, 1, 3, 5, 10, 40)})
         library = P.Library(ARTISTS)
         print("  by id, though the name differs:", library.find("Boards of Canada", "boc")["Id"], "| by name, any case or accents:", library.find("hammock")["Id"], library.find("Solar  Fields!")["Id"], "| not there:", library.find("Nobody Owns", "no"))
         print("  the id is trusted over the name:", library.find("Tycho", "sf")["Id"])
@@ -229,7 +230,7 @@ async def main():
         print("  note:", repr(out["note"]), "| playlists:", sorted(p["name"] for p in PLAYLISTS.values()))
         create_calls = [e[1] for e in LOG if e[0] == "create"]
         print("  create body:", {k: v for k, v in create_calls[0].items() if k != "Ids"}, "| ids sent:", len(create_calls[0]["Ids"]))
-        print("  tracks asked for the user, 3 at most:", {(e[2], e[3]) for e in LOG if e[0] == "tracks"})
+        print("  tracks asked of each artist (size shared out, 3 at least, 10 at most), for the user:", sorted({(e[2], e[3]) for e in LOG if e[0] == "tracks"}))
         favourites = PLAYLISTS[monitor.state["ids"]["favourites"]]
         print("  your artists hold only owned ones:", sorted({i.split("-")[0] for _, i in favourites["entries"]}), "| ids stored:", sorted(monitor.state["ids"]))
         print("  similar:", sorted({i.split("-")[0] for _, i in PLAYLISTS[monitor.state['ids']['similar']]['entries']}), "| rediscover:", sorted({i.split("-")[0] for _, i in PLAYLISTS[monitor.state['ids']['rediscover']]['entries']}))

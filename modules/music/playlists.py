@@ -15,8 +15,16 @@ NAMES = {
 # A mix with fewer tracks than this is not written; yesterday's stays.
 MINIMUM = 5
 
-# Most tracks of one artist in one mix.
+# Most tracks of one artist in one mix, when there are artists enough.
 PER_ARTIST = 3
+
+# With few artists a mix takes more of each to reach its size, but never more than this.
+MOST_PER_ARTIST = 10
+
+
+def per_artist_for(artists: int, size: int) -> int:
+    """Tracks to take of each artist: PER_ARTIST, or more when few artists would leave the mix short of `size`."""
+    return min(MOST_PER_ARTIST, max(PER_ARTIST, -(-size // max(1, artists))))
 
 
 class Library:

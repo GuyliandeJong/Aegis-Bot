@@ -479,6 +479,10 @@ the same request normally a moment later. The bot tries such a request
 three times, after 5 and 20 seconds, and the log names the call that got
 the page or the error.
 
+Each run writes one line to the log with how long it took, split into
+reading ListenBrainz and searching (`Run took 52 s: 20 s reading
+ListenBrainz (8 candidates), 32 s searching and adding.`).
+
 `/music picks` shows the recent picks and what is left of the week;
 `/music run` (administrators) picks now, in the current mode. What the
 bot reads of your listening is only the artist names, ids and play counts

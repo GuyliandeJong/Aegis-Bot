@@ -2,6 +2,7 @@
 import asyncio
 import logging
 import os
+import re
 import sys
 import time
 import types
@@ -287,7 +288,16 @@ async def main():
 
         print("== preview mode ==")
         mon, notes = fresh("dry")
+        import logging
+        from utils.logger import logger as run_logger
+        class Hear(logging.Handler):
+            def __init__(self): super().__init__(); self.lines = []
+            def emit(self, record): self.lines.append(record.getMessage())
+        hear = Hear(); run_logger.addHandler(hear); level = (run_logger.level, run_logger.propagate)
+        run_logger.setLevel(logging.INFO); run_logger.propagate = False
         out = await mon.run()
+        run_logger.removeHandler(hear); run_logger.setLevel(level[0]); run_logger.propagate = level[1]
+        print("  timing logged:", [re.sub(r"\d+ s", "N s", line) for line in hear.lines if "Run took" in line])
         print("  picks:", [(p["artist"], p["album"], p["release"]) for p in out["would"]], "| added:", out["added"], "| qBittorrent:", Qbt.added)
         print("  recorded:", mon.state["picked"], "| message:", notes.sent[0][0])
         print("  text:", notes.sent[0][1].splitlines()[0], "|", notes.sent[0][1].splitlines()[1].strip()[:80], "|", "because you play" in notes.sent[0][1])

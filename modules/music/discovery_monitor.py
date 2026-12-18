@@ -164,6 +164,7 @@ class DiscoveryMonitor(BaseMonitor):
 
         # A failed run is tried again in an hour, not tomorrow.
         self.state["last_run"] = now
+        started = time.monotonic()
 
         try:
             found = await self._candidates(now)
@@ -174,12 +175,21 @@ class DiscoveryMonitor(BaseMonitor):
             outcome["note"] = str(ex)
             return outcome
 
+        reading = time.monotonic() - started
+
         if not found:
             self.save_state()
             outcome["note"] = "No new artists to pick from yet (not enough listening, or nothing similar is new to you)."
+            logger.info("[MusicDiscovery] No candidates; reading ListenBrainz took %.0f s.", reading)
             return outcome
 
-        return await self._download(found, mode, now, self.PER_RUN, outcome, searcher)
+        outcome = await self._download(found, mode, now, self.PER_RUN, outcome, searcher)
+        logger.info(
+            "[MusicDiscovery] Run took %.0f s: %.0f s reading ListenBrainz (%d candidates), %.0f s searching and adding.",
+            time.monotonic() - started, reading, len(found), time.monotonic() - started - reading,
+        )
+
+        return outcome
 
     async def fetch(self, found: list[dict], per_run: int = PER_RUN) -> dict:
         """

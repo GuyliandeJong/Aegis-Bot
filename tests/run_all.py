@@ -1856,6 +1856,7 @@ EXPECTED = {
         '  release: right one True | other album False | other artist False | discography False | year span False',
         '  release: no seeders False | too big False | size unknown False',
         '  room: (3, 6442450944) | full: (0, 0)',
+        "  timing logged: ['[MusicDiscovery] Run took N s: N s reading ListenBrainz (4 candidates), N s searching and adding.']",
         "  picks: [('Sigur Rós', 'Ágætis byrjun', 'Sigur Ros - Agaetis Byrjun (1999) [FLAC]'), ('Tricky', 'Maxinquaye', 'Tricky - Maxinquaye (1995) FLAC')] | added: [] | qBittorrent: []",
         '  recorded: [] | message: Music Picks (preview, nothing downloaded)',
         '  text: • **Sigur Rós** — Ágætis byrjun | Sigur Ros - Agaetis Byrjun (1999) [FLAC] · 400.00 MiB · because you play Radiohe | True',

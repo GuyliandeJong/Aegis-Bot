@@ -119,6 +119,9 @@ SEEN["listed"] = 0; SEEN["refresh"] = 0
 LF.time = types.SimpleNamespace(monotonic=lambda: 5.0)
 print("  appears after a while ->", asyncio.run(follow("Solar.Fields.-.Earthshine.2012.FLAC-GRP", "h1")), "| refreshes:", SEEN["refresh"])
 SEEN["listed"] = 0; SEEN["refresh"] = 0
+TR.remember("hq", 222); TR.quiet("hq")
+print("  background download   ->", asyncio.run(follow("Solar.Fields.-.Earthshine.2012.FLAC-GRP", "hq")), "| no ping, the message still comes")
+SEEN["listed"] = 0; SEEN["refresh"] = 0
 print("  never appears         ->", asyncio.run(follow("Some Other Band - Unheard (2020) [FLAC]", "h2")), "| refreshes:", SEEN["refresh"])
 print("  already there         ->", [s[:2] for s in asyncio.run(follow("Solar Fields - Movements 2005 FLAC", "h3"))])
 calls = []

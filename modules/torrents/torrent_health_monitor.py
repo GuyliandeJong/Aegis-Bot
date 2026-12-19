@@ -5,7 +5,7 @@ import time
 from config.paths import DATA_DIR
 from modules.torrents.qbittorrent_service import QBittorrentService
 from modules.torrents.torrent_action_tracker import consume_expected_action
-from modules.torrents.torrent_requesters import mention_for
+from modules.torrents.torrent_requesters import is_quiet, mention_for
 from utils.formatting import format_compact_duration
 from utils.logger import logger
 from discord.utils import escape_markdown
@@ -38,6 +38,8 @@ class TorrentHealthMonitor:
     QUEUED_DOWNLOAD_STATES = {
         "queueddl",
     }
+
+    PROGRESS_TITLES = {"▶️ Torrent Started", "▶️ Torrent Resumed"}
 
     ERROR_STATES = {
         "error",
@@ -138,6 +140,11 @@ class TorrentHealthMonitor:
         *,
         recovered=False,
     ):
+        # Starting from the queue and resuming are only news for a download
+        # you asked for, not for a background job of the music jobs.
+        if title in self.PROGRESS_TITLES and is_quiet(torrent.get("hash")):
+            return
+
         notify = (
             self.notification_service.recovered
             if recovered

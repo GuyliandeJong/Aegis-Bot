@@ -391,6 +391,12 @@ async def main():
         print("  url that gives no magnet:", added, "| added:", Qbt.added, "| asked Jackett:", len(calls))
         added = await DM.DiscoveryMonitor._add({"title": "with magnet", "magnet": "magnet:?xt=urn:btih:own12345", "source_url": "http://jackett.example/dl/x"})
         print("  with its own magnet:", added, "| Jackett not asked:", len(calls) == 1)
+        import modules.torrents.torrent_requesters as TRQ
+        quiet_hash = await DM.DiscoveryMonitor._add({"title": "background", "magnet": "magnet:?xt=urn:btih:quiet123"})
+        os.environ["MUSIC_QUIET_DOWNLOADS"] = "false"
+        loud_hash = await DM.DiscoveryMonitor._add({"title": "wanted", "magnet": "magnet:?xt=urn:btih:loud1234"})
+        del os.environ["MUSIC_QUIET_DOWNLOADS"]
+        print("  background by default:", TRQ.is_quiet(quiet_hash), "| with MUSIC_QUIET_DOWNLOADS=false:", TRQ.is_quiet(loud_hash))
         Qbt.added.clear(); JS.JackettService = real_jackett
 
         print("== other cases ==")

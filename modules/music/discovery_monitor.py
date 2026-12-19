@@ -18,7 +18,7 @@ from modules.music.progress import Progress, say
 from modules.music.listenbrainz_service import ListenBrainzError, ListenBrainzService
 from modules.torrents.jackett_service import magnet_of
 from modules.torrents.qbittorrent_service import QBittorrentService
-from modules.torrents.torrent_requesters import remember
+from modules.torrents.torrent_requesters import quiet, remember
 from utils.formatting import format_bytes
 from utils.logger import logger
 
@@ -451,6 +451,10 @@ class DiscoveryMonitor(BaseMonitor):
 
         if added:
             remember(added, settings.DISCORD_USER_ID)
+
+            # A background job: no "started" and "completed" messages for it.
+            if os.getenv("MUSIC_QUIET_DOWNLOADS", "true").strip().lower() not in {"0", "false", "no", "off"}:
+                quiet(added)
 
         return added
 

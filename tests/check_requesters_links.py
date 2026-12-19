@@ -159,4 +159,15 @@ async def main():
     await hm.notify_status("t", "d", {"hash": "zzz", "name": "T"})
     print("  stalled / error / other          -> mentions", [s[1] for s in sent])
 
+    R.quiet("ddd444")
+    sent.clear(); await tm.notify_completed({"hash": "ddd444", "name": "T", "size": 1, "time_active": 1}, {})
+    print("  background download, completed   -> messages", len(sent))
+    sent.clear()
+    for title in ("▶️ Torrent Started", "▶️ Torrent Resumed", "⚠️ Torrent Stopped"):
+        await hm.notify_status(title, "d", {"hash": "DDD444", "name": "T"})
+    await hm.notify_stalled({"hash": "ddd444", "name": "T"}, 700); await hm.notify_error({"hash": "ddd444", "name": "T"})
+    print("  background download, other news -> kept:", [s[0] for s in sent][:1], "|", len(sent), "of 5 (started and resumed are left out)")
+    sent.clear(); await hm.notify_status("▶️ Torrent Started", "d", {"hash": "eee555", "name": "T"})
+    print("  a download you added             -> started message kept:", len(sent) == 1)
+
 asyncio.run(main())

@@ -10,6 +10,9 @@ from utils.logger import logger
 # Stored next to the other runtime state, on the persistent volume.
 STATE_FILE = DATA_DIR / "torrent_requesters.json"
 
+# Torrents the bot added by itself and that report no progress messages.
+QUIET_FILE = DATA_DIR / "torrent_quiet.json"
+
 # Old entries are dropped once the file holds more than this many.
 MAX_ENTRIES = 1000
 
@@ -113,3 +116,65 @@ def mention_for(torrent_hash) -> str | None:
         ).strip()
 
     return f"<@{user_id}>" if user_id.isdigit() else None
+
+
+_quiet: list[str] | None = None
+
+
+def _load_quiet() -> list[str]:
+    global _quiet
+
+    if _quiet is not None:
+        return _quiet
+
+    _quiet = []
+
+    if QUIET_FILE.exists():
+        try:
+            with QUIET_FILE.open("r") as file:
+                data = json.load(file)
+
+            if isinstance(data, list):
+                _quiet = [str(item) for item in data]
+
+        except Exception as ex:
+            logger.error("[TorrentRequesters] Failed to load %s: %s", QUIET_FILE, ex)
+
+    return _quiet
+
+
+def quiet(torrent_hash) -> None:
+    """
+    Mark a torrent the bot added by itself (the music jobs) as a background
+    job: its started and completed messages are not posted. Problems with it
+    (an error, a stall) are still reported.
+    """
+    torrent_hash = str(torrent_hash or "").strip().lower()
+
+    if not torrent_hash:
+        return
+
+    marked = _load_quiet()
+
+    if torrent_hash in marked:
+        return
+
+    marked.append(torrent_hash)
+    del marked[:-MAX_ENTRIES]
+
+    temporary = QUIET_FILE.with_suffix(".tmp")
+
+    try:
+        QUIET_FILE.parent.mkdir(parents=True, exist_ok=True)
+
+        with temporary.open("w") as file:
+            json.dump(marked, file)
+
+        temporary.replace(QUIET_FILE)
+
+    except Exception as ex:
+        logger.error("[TorrentRequesters] Failed to save %s: %s", QUIET_FILE, ex)
+
+
+def is_quiet(torrent_hash) -> bool:
+    return str(torrent_hash or "").strip().lower() in _load_quiet()

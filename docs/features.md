@@ -491,6 +491,16 @@ your latest listens from ListenBrainz…", "Building Daily Mix - Similar (2 of
 3)…", "Looking for a release of Artist — Album…") and is replaced by the
 result when they finish. A step shorter than a second is not shown.
 
+**Background downloads.** The albums the music jobs add by themselves
+(the discovery and the mix downloads) are a background job: with
+`MUSIC_QUIET_DOWNLOADS=true` (the default) qBittorrent's "Torrent Started"
+and "Torrent Completed" messages are not posted for them and "Now in
+Jellyfin" does not ping you. "New Music Picked" says what was added and "Now
+in Jellyfin" says when it can be played; an error or a stalled download is
+still reported. `false` gives the same messages as for a download you added
+yourself. A torrent is marked when the bot adds it, so torrents added before
+this setting existed keep their messages.
+
 `/music picks` shows the recent picks and what is left of the week;
 `/music run` (administrators) picks now, in the current mode. What the
 bot reads of your listening is only the artist names, ids and play counts

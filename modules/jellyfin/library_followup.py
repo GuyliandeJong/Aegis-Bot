@@ -12,7 +12,7 @@ from modules.jellyfin.jellyfin_compare import episode_numbers
 from modules.jellyfin.jellyfin_service import JellyfinService
 from modules.torrents.release_name import parse
 from modules.jellyfin import subtitle_fetch
-from modules.torrents.torrent_requesters import mention_for
+from modules.torrents.torrent_requesters import is_quiet, mention_for
 from utils.logger import logger
 
 
@@ -229,7 +229,8 @@ async def follow_up(notification_service, torrent: dict) -> None:
                 await notification_service.success(
                     title="Now in Jellyfin",
                     description=description,
-                    content=mention_for(torrent.get("hash")),
+                    # A background download does not ping you.
+                    content=None if is_quiet(torrent.get("hash")) else mention_for(torrent.get("hash")),
                 )
                 return
 

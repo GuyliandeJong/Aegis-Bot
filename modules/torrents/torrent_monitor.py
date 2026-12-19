@@ -5,7 +5,7 @@ from core.base_monitor import BaseMonitor
 from modules.jellyfin import library_followup
 from modules.torrents import watchlist
 from modules.torrents.qbittorrent_service import QBittorrentService
-from modules.torrents.torrent_requesters import mention_for
+from modules.torrents.torrent_requesters import is_quiet, mention_for
 from utils.formatting import format_bytes, format_compact_duration
 from utils.logger import logger
 from discord.utils import escape_markdown
@@ -227,6 +227,12 @@ class TorrentMonitor(BaseMonitor):
         previous,
     ):
         """Send the formatted completion notification."""
+
+        # A download the music jobs started by themselves is a background job:
+        # "New Music Picked" and "Now in Jellyfin" say what matters.
+        if is_quiet(torrent.get("hash")):
+            logger.info("[TorrentMonitor] No completion message for a background download: %s", torrent.get("name"))
+            return
 
         name = str(
             torrent.get(

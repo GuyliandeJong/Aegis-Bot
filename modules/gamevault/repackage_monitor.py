@@ -15,6 +15,7 @@ from modules.torrents import pc_library
 from modules.torrents.qbittorrent_service import QBittorrentService
 from modules.torrents.release_name import pc_title
 from utils import time_window
+from utils import open_messages
 from utils.formatting import format_bytes
 from utils.logger import logger
 from utils.open_messages import ExpiringView
@@ -637,6 +638,19 @@ class RepackageMonitor(BaseMonitor):
             ),
         )
 
+    # What the progress message says after a restart that ended the pack.
+    RESTART_PACK_NOTE = (
+        "The bot restarted while this was packing, so it did not finish. A file "
+        "ending in `.partial` may be left in the game's folder: remove it, or "
+        "check it by hand, before `/gamevault backlog` packs the game again."
+    )
+
+    _progress_job: dict | None = None
+
+    @staticmethod
+    def _progress_owner(job: dict | None) -> str:
+        return f"pack:{(job or {}).get('hash', '')}"
+
     async def _progress(self, job: dict, partial: Path, total: int) -> None:
         """
         While an archive is written, post one message and edit it with a
@@ -647,6 +661,7 @@ class RepackageMonitor(BaseMonitor):
         started = time.monotonic()
         message = None
         embed = None
+        self._progress_job = job
 
         try:
             await asyncio.sleep(self.PROGRESS_FIRST)
@@ -667,6 +682,10 @@ class RepackageMonitor(BaseMonitor):
                         exempt=True,
                     )
                     self._progress_message = message
+
+                    # A restart ends the pack and leaves this message as it
+                    # is: at startup it is edited to say so.
+                    open_messages.remember(message, note=self.RESTART_PACK_NOTE, owner=self._progress_owner(job))
                     embeds = getattr(message, "embeds", None)
                     embed = embeds[0] if embeds else None
                 elif embed is not None:
@@ -699,6 +718,7 @@ class RepackageMonitor(BaseMonitor):
                 embed.description = embed.description.split("\n")[0] + f"\n{note}"
                 await message.edit(embed=embed)
             else:
+                open_messages.forget(message, self._progress_owner(self._progress_job))
                 await message.delete()
         except Exception as ex:
             logger.info("[GameVault] Progress message not updated: %s", type(ex).__name__)

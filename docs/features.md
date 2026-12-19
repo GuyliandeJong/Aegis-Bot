@@ -1359,7 +1359,13 @@ GameVault" message in the alert channel with a bar, the size written so
 far, the speed and the time left. It is edited every 20 seconds from the
 size of the archive being written (with compression the bar stops at 99 %
 until the archive is finished), says "Checking the archive" while the
-archive is verified, and is deleted when the result is posted.
+archive is verified, and is deleted when the result is posted. A restart of
+the bot ends a pack that is running (the archive is written inside the bot),
+so at startup the message is edited to say so, and to say that a file ending
+in `.partial` may be left in the game's folder. Such a file makes the next
+attempt fail with "already exists" until it is removed. If it is complete (7z
+`t` says "Everything is Ok" and the size equals the download), renaming it to
+`.7z` and running `/gamevault reindex` finishes the job by hand.
 
 **New games.** With `GAMEVAULT_REPACKAGE_NEW_DIR` set (for example
 `/games/Windows`), a finished PC download that is not an update and whose

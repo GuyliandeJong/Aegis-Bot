@@ -306,7 +306,10 @@ async def main():
     for done, total, secs in ((0, 1000, 0), (250, 1000, 10), (1000, 1000, 10), (5, 0, 10)):
         print("  ", done, total, "->", RP.progress_text(done, total, secs).replace("\n", " / "))
     class Msg:
-        def __init__(self, embed): self.embeds = [embed]; self.edits = []; self.deleted = False
+        _ids = iter(range(900, 999))
+        def __init__(self, embed):
+            self.embeds = [embed]; self.edits = []; self.deleted = False
+            self.id = next(Msg._ids); self.channel = types.SimpleNamespace(id=55)
         async def edit(self, embed=None): self.edits.append(embed.description.split("\n")[1])
         async def delete(self): self.deleted = True
     class Post:
@@ -318,10 +321,23 @@ async def main():
     part = GAMES_DIR / "grow.partial"; part.write_bytes(b"x" * 400)
     task = asyncio.create_task(mon4._progress({"title": "Big Game"}, part, 1000)); await asyncio.sleep(0.05)
     part.write_bytes(b"x" * 900); await asyncio.sleep(0.06)
+    import utils.open_messages as OM
+    print("  recorded for a restart:", str(post.msg.id) in OM._load(), "| note starts:", OM._load()[str(post.msg.id)]["note"][:48])
     await mon4._stop_progress(task, "Checking the archive")
     print("  posted:", post.title, "| edited while packing:", len(post.msg.edits) > 1, "| last line:", post.msg.embeds[0].description.splitlines()[-1], "| deleted yet:", post.msg.deleted)
     await mon4._stop_progress(asyncio.create_task(asyncio.sleep(0)))
     print("  at the end:", "deleted" if post.msg.deleted else "kept")
+    print("  no longer recorded once it is deleted:", str(post.msg.id) not in OM._load())
+    again = Post(); mon6 = RM.RepackageMonitor(again); mon6.PROGRESS_FIRST = 0; mon6.PROGRESS_EVERY = 0.02
+    task = asyncio.create_task(mon6._progress({"title": "Cut Off", "hash": "h9"}, part if part.exists() else GAMES_DIR / "x.partial", 1000)); await asyncio.sleep(0.05)
+    task.cancel()
+    edited = []
+    class Partial:
+        async def edit(self, content=None, view=None): edited.append((content[:30], view))
+    class Channel:
+        def get_partial_message(self, mid): return Partial()
+    await OM.expire_all(types.SimpleNamespace(get_channel=lambda cid: Channel()))
+    print("  after a restart the message says:", edited, "| records left:", str(again.msg.id) in OM._load())
     part.unlink()
     quick = Post(); mon5 = RM.RepackageMonitor(quick); mon5.PROGRESS_FIRST = 5
     t = asyncio.create_task(mon5._progress({"title": "Small"}, part, 10)); await asyncio.sleep(0.02); await mon5._stop_progress(t)

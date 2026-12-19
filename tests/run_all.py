@@ -550,6 +550,12 @@ EXPECTED = {
         "the owner presses: ['defer'] | timeout: 600 | asked qBittorrent: 1 | message edited: 1 | embed: info",
         'automatic refresh running: True',
         'when the panel runs out, Refresh is disabled: True | all disabled: True',
+        '  a download in progress is recorded: True | was downloading: True',
+        '  a finished torrent is not recorded: True',
+        '  monitor sees it complete -> panels deleted: 1 | ids: 1 | recorded again: False',
+        '  a second time: 0 | not recorded at all: 0',
+        '  switched off: 0 | nothing deleted: True | entry dropped: True',
+        '  completed in front of the panel -> deleted: 1 | view stopped: True | not recorded any more: True',
     ],
     "check_torrent_controls.py": [
         "setting off, non-admin adds -> qBittorrent adds: 1 | Torrent Added",

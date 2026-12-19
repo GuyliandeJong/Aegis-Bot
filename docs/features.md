@@ -62,6 +62,13 @@ or until the torrent is done. **Refresh (+10 min)** refreshes the information
 at once and keeps the panel for ten more minutes from the press; press it
 again to go on. Only the person who opened the panel can press it.
 
+When the torrent finishes, the panel is deleted, so the channel does not keep a
+"Seeding" panel for every download ("Torrent Completed" is the record). The
+torrent monitor does it, so it works for a download that took hours, long after
+the panel stopped answering, and it survives a restart of the bot. A panel
+opened for a torrent that was already done is never deleted, because somebody
+is reading it. `TORRENT_INFO_REMOVE_WHEN_DONE=false` keeps every panel.
+
 **A channel for the download messages.** `TORRENT_CHANNEL_ID` (the id of a
 channel the bot can post in, copied like `ALERT_CHANNEL_ID`) sends the messages
 about downloads there instead of to the alert channel: started, completed,

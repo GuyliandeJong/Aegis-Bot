@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import asyncio
+import os
 
 import discord
 
+from modules.torrents import torrent_panels
 from modules.torrents.qbittorrent_service import QBittorrentService
 from utils.logger import logger
 from utils.open_messages import ExpiringView
@@ -50,6 +52,11 @@ class TorrentControlView(ExpiringView):
                 "hash": torrent_hash,
                 "name": torrent_name,
             }
+
+        # A panel opened for a torrent that is still downloading goes away
+        # when the torrent is done; one opened for a finished torrent stays,
+        # because somebody is reading it.
+        self.was_downloading = not self._is_completed(self.torrent)
 
         self.message: discord.Message | None = None
         self.refresh_task: asyncio.Task | None = None
@@ -166,6 +173,11 @@ class TorrentControlView(ExpiringView):
 
     def start_refresh(self) -> None:
         """Start the background torrent information refresh task."""
+        # A panel of a download in progress is deleted by the torrent
+        # monitor when the torrent is done, even after this view timed out.
+        if self.was_downloading and self.message is not None:
+            torrent_panels.remember(self.torrent.get("hash"), self.message)
+
         if (
             self.refresh_task is None
             or self.refresh_task.done()
@@ -200,6 +212,10 @@ class TorrentControlView(ExpiringView):
                             "Final refresh performed; stopping automatic "
                             "refresh."
                         )
+
+                        if self._remove_when_done():
+                            await self._remove_message()
+
                         break
 
                 except asyncio.CancelledError:
@@ -231,6 +247,36 @@ class TorrentControlView(ExpiringView):
                 "[TorrentControlView] Automatic refresh task cancelled."
             )
             raise
+
+    def _remove_when_done(self) -> bool:
+        """Whether the panel is deleted now: its torrent finished while it was open and the setting allows it."""
+        if os.getenv("TORRENT_INFO_REMOVE_WHEN_DONE", "true").strip().lower() in {"0", "false", "no", "off"}:
+            return False
+
+        return self.was_downloading and self._is_completed(self.torrent)
+
+    async def _remove_message(self) -> None:
+        """Delete the panel and stop its buttons; the completion message says the rest."""
+        message = self.message
+
+        if message is None:
+            return
+
+        try:
+            try:
+                await message.delete()
+            except discord.HTTPException:
+                # A reply to a command can be deleted through its token for
+                # fifteen minutes; after that the bot's own permission does it.
+                await message.channel.get_partial_message(message.id).delete()
+        except discord.NotFound:
+            pass
+        except discord.HTTPException as ex:
+            logger.warning("[TorrentControlView] The torrent panel could not be deleted: %s", ex)
+            return
+
+        torrent_panels.forget(self.torrent.get("hash"), message.id)
+        self.stop()
 
     async def _background_refresh(self) -> bool:
         """

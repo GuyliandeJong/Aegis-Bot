@@ -3,7 +3,7 @@ import json
 from config.paths import DATA_DIR
 from core.base_monitor import BaseMonitor
 from modules.jellyfin import library_followup
-from modules.torrents import watchlist
+from modules.torrents import torrent_panels, watchlist
 from modules.torrents.qbittorrent_service import QBittorrentService
 from modules.torrents.torrent_requesters import is_quiet, mention_for
 from utils.formatting import format_bytes, format_compact_duration
@@ -565,6 +565,13 @@ class TorrentMonitor(BaseMonitor):
                 logger.info(
                     "[TorrentMonitor] Torrent completed: %s",
                     name,
+                )
+
+                # The panel of a download somebody watched is not needed any
+                # more; the completion message below says the rest.
+                await torrent_panels.remove(
+                    getattr(self.notification_service, "bot", None),
+                    torrent_hash,
                 )
 
                 same_completion = (

@@ -17,6 +17,11 @@ class TorrentControlView(ExpiringView):
 
     REFRESH_INTERVAL = 10
 
+    # The panel stops answering after this long without a press (the
+    # Discord default of the first three minutes); Refresh keeps it for
+    # this long from the press.
+    EXTEND_SECONDS = 600
+
     def __init__(
         self,
         owner_id: int,
@@ -96,6 +101,13 @@ class TorrentControlView(ExpiringView):
             row=3,
         )
 
+        self.refresh_button = discord.ui.Button(
+            label="🔄 Refresh (+10 min)",
+            style=discord.ButtonStyle.secondary,
+            row=4,
+        )
+
+        self.refresh_button.callback = self._refresh_now
         self.pause_button.callback = self._pause
         self.resume_button.callback = self._resume
         self.delete_button.callback = self._delete
@@ -123,6 +135,7 @@ class TorrentControlView(ExpiringView):
         self.add_item(self.decrease_priority_button)
         self.add_item(self.top_priority_button)
         self.add_item(self.bottom_priority_button)
+        self.add_item(self.refresh_button)
 
         self._update_buttons()
 
@@ -696,6 +709,32 @@ class TorrentControlView(ExpiringView):
             view=confirmation,
             ephemeral=True,
         )
+
+    async def _refresh_now(
+        self,
+        interaction: discord.Interaction,
+    ):
+        """Refresh the information now and keep the panel for ten more minutes."""
+        if not await self._check_owner(
+            interaction
+        ):
+            return
+
+        await interaction.response.defer()
+
+        # Setting the timeout restarts it from now.
+        self.timeout = self.EXTEND_SECONDS
+
+        try:
+            await self._background_refresh()
+        except discord.HTTPException as ex:
+            logger.warning(
+                "[TorrentControlView] The refresh on request failed: %s",
+                ex,
+            )
+
+        # The automatic refresh stopped when the torrent completed.
+        self.start_refresh()
 
     async def on_timeout(self):
         """Disable controls after the view expires."""

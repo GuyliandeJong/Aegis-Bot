@@ -53,6 +53,9 @@ class DiscoveryMonitor(BaseMonitor):
         MUSIC_DISCOVERY_MAX_ALBUM_GB   largest album, GiB (default 2)
     """
 
+    # Posts in TORRENT_CHANNEL_ID when that is set.
+    channel_area = "torrents"
+
     STATE_FILE = DATA_DIR / "music_discovery_state.json"
 
     INTERVAL = 600

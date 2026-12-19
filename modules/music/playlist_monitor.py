@@ -51,6 +51,9 @@ class PlaylistMonitor(BaseMonitor):
                                 weekly limits of the discovery apply as well
     """
 
+    # Posts in TORRENT_CHANNEL_ID when that is set.
+    channel_area = "torrents"
+
     STATE_FILE = DATA_DIR / "music_playlists_state.json"
 
     INTERVAL = 900

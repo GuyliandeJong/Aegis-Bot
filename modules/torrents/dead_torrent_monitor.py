@@ -33,6 +33,9 @@ class DeadTorrentMonitor(BaseMonitor):
                                    download, false keeps the files
     """
 
+    # Posts in TORRENT_CHANNEL_ID when that is set.
+    channel_area = "torrents"
+
     STATE_FILE = DATA_DIR / "dead_torrent_state.json"
 
     INTERVAL = 600

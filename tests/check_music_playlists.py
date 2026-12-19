@@ -395,7 +395,7 @@ async def main():
                 if self.log and self.log[-1][0] == "follow": self.log[-1] = ("follow", content)
                 else: self.log.append(("follow", content))
         cog = MC.MusicCog(types.SimpleNamespace())
-        MC.NotificationService = lambda bot: None
+        MC.NotificationService = lambda bot: types.SimpleNamespace(routed=lambda area: None)
         if PM.PlaylistMonitor.STATE_FILE.exists(): PM.PlaylistMonitor.STATE_FILE.unlink()
         print("  subcommands:", sorted(c.name for c in MC.MusicCog.music.commands))
         i = Interaction(admin=False); await cog.mixes.callback(cog, i); print("  by a member:", i.log[0][1])

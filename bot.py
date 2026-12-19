@@ -62,9 +62,16 @@ def start_monitors():
         for target in module.monitors:
             try:
                 monitor_class = modules.resolve(target)
-                monitor_manager.register(
-                    monitor_class(monitor_manager.notification_service)
-                )
+                service = monitor_manager.notification_service
+
+                # A monitor about downloads posts in the channel of that
+                # area when one is set (see NotificationService.AREAS).
+                area = getattr(monitor_class, "channel_area", None)
+
+                if area:
+                    service = service.routed(area)
+
+                monitor_manager.register(monitor_class(service))
             except Exception:
                 logger.exception("Could not start %s", target)
 

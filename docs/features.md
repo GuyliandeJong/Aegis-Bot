@@ -56,6 +56,22 @@ Inside `/torrent info`, removing a torrent is open to whoever requested
 it. Removing a torrent together with its files requires administrator
 permission.
 
+The panel under `/torrent info` stops answering three minutes after the last
+press, and its information refreshes by itself every ten seconds until then
+or until the torrent is done. **Refresh (+10 min)** refreshes the information
+at once and keeps the panel for ten more minutes from the press; press it
+again to go on. Only the person who opened the panel can press it.
+
+**A channel for the download messages.** `TORRENT_CHANNEL_ID` (the id of a
+channel the bot can post in, copied like `ALERT_CHANNEL_ID`) sends the messages
+about downloads there instead of to the alert channel: started, completed,
+stopped, stalled and errored torrents, dead torrents, the seeding cleanup, and
+the music jobs' "New Music Picked" and "Now in Jellyfin". The VPN, no-peers and
+qBittorrent-unreachable alerts and every other alert stay in the alert
+channel. The replies to your own commands stay where you typed them. An id that
+is not found falls back to the alert channel, with a warning in the log.
+Held-back messages of the quiet hours are summarised in the alert channel.
+
 ## Torrent search and Jellyfin
 
 For the Movies, Series and Music categories, `/torrent search` asks every

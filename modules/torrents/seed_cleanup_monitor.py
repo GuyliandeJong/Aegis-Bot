@@ -32,6 +32,9 @@ class SeedCleanupMonitor(BaseMonitor):
         /torrent cleanup
     """
 
+    # Posts in TORRENT_CHANNEL_ID when that is set.
+    channel_area = "torrents"
+
     STATE_FILE = DATA_DIR / "seed_cleanup_state.json"
 
     INTERVAL = 600

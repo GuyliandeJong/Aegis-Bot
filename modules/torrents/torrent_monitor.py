@@ -14,6 +14,9 @@ from discord.utils import escape_markdown
 class TorrentMonitor(BaseMonitor):
     """Detect completed torrents and retain completion statistics."""
 
+    # Posts in TORRENT_CHANNEL_ID when that is set.
+    channel_area = "torrents"
+
     STATE_FILE = DATA_DIR / "torrent_monitor_state.json"
 
     # Torrent monitoring needs finer sampling than the general

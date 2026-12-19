@@ -126,7 +126,7 @@ class MusicCog(commands.Cog):
         self.bot = bot
 
     def _monitor(self) -> DiscoveryMonitor:
-        return DiscoveryMonitor(NotificationService(self.bot))
+        return DiscoveryMonitor(NotificationService(self.bot).routed("torrents"))
 
     @music.command(name="picks", description="Show the albums picked for you and what is left of this week's limit.")
     @guarded
@@ -182,7 +182,7 @@ class MusicCog(commands.Cog):
             await interaction.response.send_message("ListenBrainz is not set up: LISTENBRAINZ_USER and LISTENBRAINZ_TOKEN.", ephemeral=True)
             return
 
-        monitor = PlaylistMonitor(NotificationService(self.bot))
+        monitor = PlaylistMonitor(NotificationService(self.bot).routed("torrents"))
 
         if not monitor.enabled():
             await interaction.response.send_message("The daily mixes are off. MUSIC_PLAYLISTS=true turns them on.", ephemeral=True)

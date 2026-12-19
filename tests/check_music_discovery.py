@@ -163,6 +163,7 @@ class Searcher:
 
 
 class Notes:
+    def routed(self, area): return self
     def __init__(self):
         self.sent = []
         self.bot = types.SimpleNamespace(get_cog=lambda name: Searcher() if name == "Torrent" else None)

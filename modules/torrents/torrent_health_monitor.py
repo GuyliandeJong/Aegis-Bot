@@ -14,6 +14,9 @@ from discord.utils import escape_markdown
 class TorrentHealthMonitor:
     """Report useful background torrent changes, stalls, and errors."""
 
+    # Posts in TORRENT_CHANNEL_ID when that is set.
+    channel_area = "torrents"
+
     STATE_FILE = DATA_DIR / "torrent_health_state.json"
     INTERVAL = 10
     # Seconds at zero speed before the "Stalled" alert (default 24 hours,

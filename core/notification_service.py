@@ -1,3 +1,5 @@
+import os
+
 import discord
 
 from config.settings import settings
@@ -28,8 +30,41 @@ class NotificationService:
     in one central location.
     """
 
-    def __init__(self, bot):
+    # Messages about downloads (torrents, the music jobs) can go to a
+    # channel of their own: the setting holds its id, like ALERT_CHANNEL_ID.
+    # Without it they go to the alert channel like every other alert.
+    AREAS = {"torrents": "TORRENT_CHANNEL_ID"}
+
+    def __init__(self, bot, channel: str | None = None):
         self.bot = bot
+        self.channel = str(channel or "").strip()
+
+    def routed(self, area: str):
+        """
+        The service for an area's channel (see AREAS): this service itself
+        when the area has no channel of its own.
+        """
+        channel = os.getenv(self.AREAS.get(area, ""), "").strip()
+
+        return NotificationService(self.bot, channel) if channel else self
+
+    def _channel(self):
+        """The channel to post in: the area's, else the alert channel."""
+        if self.channel:
+            found = self.bot.get_channel(int(self.channel)) if self.channel.isdigit() else None
+
+            if found is not None:
+                return found
+
+            if not getattr(self, "_missing_logged", False):
+                self._missing_logged = True
+                logger.warning(
+                    "[NotificationService] The channel id '%s' was not found; "
+                    "using the alert channel.",
+                    self.channel,
+                )
+
+        return self.bot.get_channel(settings.ALERT_CHANNEL_ID)
 
     async def _post(
         self,
@@ -64,9 +99,7 @@ class NotificationService:
             except Exception:
                 logger.exception("[NotificationService] Alert mirror failed.")
 
-        channel = self.bot.get_channel(
-            settings.ALERT_CHANNEL_ID
-        )
+        channel = self._channel()
 
         if channel is None:
             logger.error(

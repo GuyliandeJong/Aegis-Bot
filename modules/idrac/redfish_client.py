@@ -10,11 +10,15 @@ class RedfishClient:
     def __init__(self):
         self.base_url = f"https://{settings.IDRAC_HOST}/redfish/v1"
 
+        # The login goes in the header: aiohttp 4 removes the auth
+        # parameter and BasicAuth.
         self.session = aiohttp.ClientSession(
-            auth=aiohttp.BasicAuth(
-                settings.IDRAC_USERNAME,
-                settings.IDRAC_PASSWORD,
-            ),
+            headers={
+                "Authorization": aiohttp.encode_basic_auth(
+                    settings.IDRAC_USERNAME,
+                    settings.IDRAC_PASSWORD,
+                ),
+            },
             timeout=aiohttp.ClientTimeout(total=10),
         )
 
@@ -38,10 +42,6 @@ class RedfishClient:
         return await self.get("/Chassis/System.Embedded.1")
 
     async def get_manager(self) -> dict:
-        return await self.get("/Managers/iDRAC.Embedded.1")
-
-    async def get_idrac_manager(self) -> dict:
-        """Get the iDRAC Manager resource."""
         return await self.get("/Managers/iDRAC.Embedded.1")
 
     async def get_idrac_attributes(self) -> dict:

@@ -271,11 +271,6 @@ def _start_refresh() -> asyncio.Task | None:
     return task
 
 
-def refresh_soon() -> None:
-    """Start a refresh in the background when the last one is old."""
-    _start_refresh()
-
-
 async def refresh_fresh(timeout: float | None = None) -> None:
     """
     Refresh when the answer is old and wait for it, so the first

@@ -209,14 +209,14 @@ async def watch_button():
     print("\n== the watchlist ignores what was already seen ==")
     mon = WM.WatchlistMonitor(types.SimpleNamespace(bot=None))
     searcher = Cog()
-    print("  same releases      :", await mon.look_for(searcher, entry))
+    print("  same releases      :", (await mon.scan(searcher, entry))[0])
     Cog.raw = [release("Resident Evil 2026 1080p WEB-DL x265", 6), release("Resident Evil 2026 720p WEBRip", 7), release("Resident Evil 2026 2160p BluRay", 8)]
-    print("  one new release    :", await mon.look_for(searcher, entry))
+    print("  one new release    :", (await mon.scan(searcher, entry))[0])
     Cog.raw = [release("Resident Evil 2026 1080p WEB-DL x265", 6), release("Resident Evil 2026 HDCAM", 9)]
-    print("  only a new camrip  :", await mon.look_for(searcher, entry))
+    print("  only a new camrip  :", (await mon.scan(searcher, entry))[0])
     old = {k: v for k, v in entry.items() if k != "seen"}
     Cog.raw = [release("Resident Evil 2026 1080p WEB-DL x265", 6), release("Resident Evil 2026 720p WEBRip", 7)]
-    print("  entry without seen :", await mon.look_for(searcher, old))
+    print("  entry without seen :", (await mon.scan(searcher, old))[0])
     no_hash = {"title": "Same Title 1080p", "indexer": "rutracker", "info_hash": ""}
     print("  key without a hash :", W.result_key(no_hash))
     for e in W.all_entries(): W.remove(e["id"])

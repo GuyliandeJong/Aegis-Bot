@@ -132,7 +132,7 @@ async def do_search(query, category):
 
 
 async def wait_idle():
-    while not JD.is_idle(): await asyncio.sleep(0.02)
+    while JD._active_transfer is not None or JD._queue: await asyncio.sleep(0.02)
     await asyncio.sleep(0.1)
 
 

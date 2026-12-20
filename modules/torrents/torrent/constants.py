@@ -43,14 +43,6 @@ SEEDING_STATES = {
 }
 
 
-# States that explicitly indicate a stopped torrent.
-STOPPED_STATES = {
-    "stoppeddl",
-    "stoppedup",
-    "stopped",
-}
-
-
 # States that explicitly indicate a paused torrent.
 PAUSED_STATES = {
     "pauseddl",

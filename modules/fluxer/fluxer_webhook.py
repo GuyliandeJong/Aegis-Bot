@@ -55,7 +55,6 @@ DESCRIPTION_LIMIT = 4096
 FIELD_COUNT_LIMIT = 25
 FIELD_NAME_LIMIT = 256
 FIELD_VALUE_LIMIT = 1024
-FOOTER_LIMIT = 2048
 
 _tasks: set[asyncio.Task] = set()
 _lock: asyncio.Lock | None = None

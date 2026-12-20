@@ -289,11 +289,11 @@ async def watchlist():
     mon = WM.WatchlistMonitor(types.SimpleNamespace(bot=None))
     entry = W.all_entries()[-1]
     Cog.raw = [release(f"{A} MP3 320kbps", 1, [3010]), release(f"{A} 2024", 2, None)]
-    print("  only MP3 and untagged:", await mon.look_for(Cog(), {"id": "a", "query": "Aurora Falls Night Drive", "category": "Music"}))
+    print("  only MP3 and untagged:", (await mon.scan(Cog(), {"id": "a", "query": "Aurora Falls Night Drive", "category": "Music"}))[0])
     Cog.raw = [release(f"{A} MP3 320kbps", 1, [3010]), release(f"{A} (2024) [FLAC]", 9, [3040])]
-    print("  a FLAC release turns up:", await mon.look_for(Cog(), {"id": "a", "query": "Aurora Falls Night Drive", "category": "Music"}))
-    print("  an entry from the earlier test version, with lossless: True:", await mon.look_for(Cog(), {"id": "b", "query": "Aurora Falls Night Drive", "category": "Music", "lossless": True}))
-    print("  seen releases still ignored:", await mon.look_for(Cog(), {**entry, "seen": [W.result_key(r) for r in Cog.raw]}))
+    print("  a FLAC release turns up:", (await mon.scan(Cog(), {"id": "a", "query": "Aurora Falls Night Drive", "category": "Music"}))[0])
+    print("  an entry from the earlier test version, with lossless: True:", (await mon.scan(Cog(), {"id": "b", "query": "Aurora Falls Night Drive", "category": "Music", "lossless": True}))[0])
+    print("  seen releases still ignored:", (await mon.scan(Cog(), {**entry, "seen": [W.result_key(r) for r in Cog.raw]}))[0])
     clear()
 
     searches_made = []

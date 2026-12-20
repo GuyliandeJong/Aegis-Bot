@@ -42,7 +42,6 @@ async def find(q): return await J().find_matches(q, "Movies")
 for q in ("Dune", "Dune 2021", "Dune 1984", "Arrival", "Alien", "Nothing"):
     m = asyncio.run(find(q)); print(f"  {q!r:12} -> {[x['server'] for x in m]}")
 print("  search terms sent for 'Dune 2021':", sorted({t for t in terms if t.startswith('Dune')}))
-print("  is_available('Arrival') ->", asyncio.run(J().is_available("Arrival", "Movies"))["server"])
 print("  Music category ->", asyncio.run(J().find_matches("Dune", "Music")))
 
 cog = SM.TorrentSearchMixin()

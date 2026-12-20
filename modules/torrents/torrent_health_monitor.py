@@ -239,11 +239,6 @@ class TorrentHealthMonitor:
         now = time.time()
         previous_state = self.state
 
-        was_initialized = (
-            bool(previous_state.get("_initialized"))
-            or any(key != "_initialized" for key in previous_state)
-        )
-
         current_state = {"_initialized": True}
 
         for torrent in torrents:

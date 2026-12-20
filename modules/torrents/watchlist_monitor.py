@@ -114,10 +114,6 @@ class WatchlistMonitor(BaseMonitor):
             else:
                 watchlist.mark_seen(entry["id"], keys)
 
-    async def look_for(self, searcher, entry: dict) -> str | None:
-        """Return a description of where the title was found, or None."""
-        return (await self.scan(searcher, entry))[0]
-
     async def scan(self, searcher, entry: dict) -> tuple[str | None, list[str], bool]:
         """
         (what was found or None, the keys of every release the search

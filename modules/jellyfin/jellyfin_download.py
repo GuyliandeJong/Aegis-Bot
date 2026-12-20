@@ -777,11 +777,6 @@ async def _run_queue() -> None:
             _active_transfer = None
 
 
-def is_idle() -> bool:
-    """True when no transfer is running or waiting."""
-    return _active_transfer is None and not _queue
-
-
 def _season_choice_label(season: dict) -> str:
     return (
         str(season.get("Name") or "").strip()

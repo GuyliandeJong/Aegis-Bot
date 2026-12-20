@@ -170,10 +170,10 @@ async def watchlist():
     mon = WM.WatchlistMonitor(types.SimpleNamespace(bot=None))
     entry = {"query": "Resident Evil", "category": "Movies"}
     Cog.raw = [release("Resident Evil Requiem (2026) FULL UNLOCKED", 5, [4050]), release("Resident Evil Cosplay Clip", 7, [6000])]
-    print("  only other categories:", await mon.look_for(Cog(), entry))
+    print("  only other categories:", (await mon.scan(Cog(), entry))[0])
     Cog.raw.append(release("Resident Evil 2026 1080p WEB-DL", 1, [2040]))
-    print("  a movie turns up     :", await mon.look_for(Cog(), entry))
-    print("  the same, as PC      :", await mon.look_for(Cog(), {"query": "Resident Evil", "category": "PC"}))
+    print("  a movie turns up     :", (await mon.scan(Cog(), entry))[0])
+    print("  the same, as PC      :", (await mon.scan(Cog(), {"query": "Resident Evil", "category": "PC"}))[0])
 
 
 async def main():

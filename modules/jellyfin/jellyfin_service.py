@@ -241,24 +241,6 @@ class JellyfinService:
             logger.exception("Failed to search %s", server.name)
             return []
 
-    async def is_available(
-        self,
-        query: str,
-        category: str,
-    ) -> dict | None:
-        """
-        Check all configured Jellyfin servers for an existing item.
-
-        Returns:
-            A dictionary describing the matching library item, or None.
-        """
-        matches = await self.find_matches(
-            query,
-            category,
-        )
-
-        return matches[0] if matches else None
-
     async def find_matches(
         self,
         query: str,

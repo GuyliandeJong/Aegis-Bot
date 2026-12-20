@@ -1,6 +1,7 @@
 """Choosing the tracks of the daily mixes. No network: the monitor feeds it."""
 
 import random
+import re
 
 from modules.torrents.music_release import normalise
 
@@ -11,6 +12,9 @@ NAMES = {
     "similar": "Daily Mix - Similar",
     "rediscover": "Daily Mix - Rediscover",
 }
+
+# ListenBrainz's own daily playlist, copied with the tracks you own.
+JAMS = ("jams", "Daily Jams")
 
 # A mix with fewer tracks than this is not written; yesterday's stays.
 MINIMUM = 5
@@ -143,3 +147,54 @@ def similar_wanted(similar: dict[str, list[dict]], weights: dict[str, float], sk
                 entry["because"].append(seed)
 
     return sorted(scored.values(), key=lambda e: -e["score"])
+
+
+def title_key(title: str) -> str:
+    """A track title to compare: "(feat. X)", "[Remastered]" and the like left out."""
+    return normalise(re.sub(r"[\(\[][^\)\]]*[\)\]]", " ", str(title or ""))) or normalise(title)
+
+
+def credited(track: dict, library: Library) -> list[dict]:
+    """
+    The library's artists on a ListenBrainz track: by MusicBrainz id first,
+    else every library artist whose whole name is in the artist credit
+    ("A feat. B" gives A and B).
+    """
+    found = [library.by_mbid[m] for m in track.get("artist_mbids") or [] if m in library.by_mbid]
+
+    if found:
+        return found
+
+    credit = f" {normalise(track.get('artist') or '')} "
+    return [artist for name, artist in library.by_name.items() if f" {name} " in credit]
+
+
+def match_jams(tracks: list[dict], library: Library, artist_tracks: dict[str, list[dict]]) -> tuple[list[str], int]:
+    """
+    The library track ids for Daily Jams, in its order, each once, and how
+    many of its tracks were not found. `artist_tracks` holds the library
+    tracks of each artist id the tracks credit. Only artist and title are
+    compared: the files may carry no MusicBrainz ids.
+    """
+    ids, seen, lacking = [], set(), 0
+
+    for track in tracks:
+        want = title_key(track.get("title") or "")
+        found = ""
+
+        for artist in credited(track, library):
+            for item in artist_tracks.get(str(artist.get("Id")), []):
+                if title_key(item.get("Name") or "") == want and item.get("Id"):
+                    found = str(item["Id"])
+                    break
+
+            if found:
+                break
+
+        if not found:
+            lacking += 1
+        elif found not in seen:
+            seen.add(found)
+            ids.append(found)
+
+    return ids, lacking

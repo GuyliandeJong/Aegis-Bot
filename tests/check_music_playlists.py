@@ -20,7 +20,7 @@ PORT = 18191
 os.environ.update(
     LISTENBRAINZ_TOKEN="secretkey123", LISTENBRAINZ_USER="listener",
     JELLYFIN_1_URL=f"http://127.0.0.1:{PORT}/jf", JELLYFIN_1_API_KEY="jk", JELLYFIN_1_NAME="Home", JELLYFIN_1_USER="Guylian",
-    MUSIC_PLAYLISTS="true", MUSIC_PLAYLISTS_SIZE="10",
+    MUSIC_PLAYLISTS="true", MUSIC_PLAYLISTS_SIZE="10", MUSIC_PLAYLISTS_DAILY_JAMS="false",  # Daily Jams: check_music_daily_jams.py
 )
 
 from modules.jellyfin.jellyfin_service import JellyfinService

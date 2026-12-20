@@ -7,12 +7,6 @@ date; an item moves to the release notes when it is merged.
 
 ## Planned
 
-**ListenBrainz's own playlists.** ListenBrainz makes "Daily Jams",
-"Weekly Jams" and "Weekly Exploration" playlists for each user. The bot
-could mirror them into Jellyfin with the tracks you own. Not started: the
-endpoint to fetch them is not confirmed, and Jellyfin's own ListenBrainz
-import may already do part of it.
-
 **A play-count fallback for the daily mixes.** The mixes read your
 listening from ListenBrainz. For listening that never reaches it, Jellyfin
 keeps a play count per track, which could seed the mixes. Not started.
@@ -25,13 +19,11 @@ slash commands and interactions yet. This moves when Fluxer adds them.
 
 ## Built, needs testing
 
-**Music.** Discovery, the daily Jellyfin mixes and the downloads for what
-the mixes lack are covered by the checks against fake servers. On a real
-server the ListenBrainz calls, the album lookup in Jellyfin and the best
-match button work; the playlist calls (`/Artists`, the track lookup and
-the playlist create and refill) were checked against Jellyfin's source
-only, and the picks need listening history in ListenBrainz before they
-say anything. `MUSIC_PLAYLISTS_DOWNLOAD` has not yet run for a night.
+**Music.** Discovery, the daily mixes, their downloads and the playlist
+create and refill have run on a real server. Daily Jams has not: the
+ListenBrainz calls for it (`playlists/createdfor` and `playlist/<id>`) were
+checked against ListenBrainz's source only, and ListenBrainz makes the
+playlist only once it has some listening.
 
 **GameVault packing.** Packing finished downloads, the backlog and new
 games have run on a real library. Not yet run there: deleting lower

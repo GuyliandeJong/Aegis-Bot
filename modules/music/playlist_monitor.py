@@ -42,6 +42,9 @@ class PlaylistMonitor(BaseMonitor):
         MUSIC_PLAYLISTS_DOWNLOAD_ALBUMS
                                 most albums per night, 1 to 5 (default 2); the
                                 weekly limits of the discovery apply as well
+        MUSIC_PLAYLISTS_DAILY_JAMS
+                                true: also copy ListenBrainz's own "Daily Jams"
+                                playlist, with the tracks you own (default true)
     """
 
     # Posts in TORRENT_CHANNEL_ID when that is set.
@@ -59,6 +62,9 @@ class PlaylistMonitor(BaseMonitor):
 
     # How long to wait after a run that could not finish.
     RETRY = 3600
+
+    # Library tracks read per artist to find the Daily Jams tracks among.
+    ARTIST_TRACKS = 1000
 
     def __init__(self, notification_service=None):
         self.notification_service = notification_service
@@ -91,6 +97,10 @@ class PlaylistMonitor(BaseMonitor):
     @staticmethod
     def downloads() -> bool:
         return env.flag("MUSIC_PLAYLISTS_DOWNLOAD", False)
+
+    @staticmethod
+    def jams() -> bool:
+        return env.flag("MUSIC_PLAYLISTS_DAILY_JAMS", True)
 
     @staticmethod
     def _now() -> datetime:
@@ -238,6 +248,9 @@ class PlaylistMonitor(BaseMonitor):
                 mix["note"] = str(ex)
                 mix["failed"] = True
 
+        if self.jams():
+            await self._jams(service, lb, primary.name, user_id, library, outcome, progress)
+
         if not self.downloads():
             logger.info("[MusicPlaylists] The mix downloads are off (MUSIC_PLAYLISTS_DOWNLOAD).")
         elif not wanted_not_owned:
@@ -302,6 +315,70 @@ class PlaylistMonitor(BaseMonitor):
         random.shuffle(old)
 
         return old
+
+    async def _jams(
+        self,
+        service: JellyfinService,
+        lb: ListenBrainzService,
+        server: str,
+        user_id: str,
+        library: playlists.Library,
+        outcome: dict,
+        progress: Progress = None,
+    ) -> None:
+        """Copy the newest Daily Jams from ListenBrainz into Jellyfin, with the tracks the library has."""
+        key, name = playlists.JAMS
+        mix = {"name": name, "tracks": 0, "artists": [], "missing": [], "note": ""}
+        outcome["mixes"][key] = mix
+        await say(progress, f"Copying {name} from ListenBrainz…")
+
+        try:
+            tracks = await lb.daily_jams()
+        except ListenBrainzError as ex:
+            mix["note"] = str(ex)
+            mix["failed"] = True
+            return
+
+        if not tracks:
+            mix["note"] = "ListenBrainz has not made a Daily Jams playlist for you yet"
+            return
+
+        pools: dict[str, list[dict]] = {}
+        names: list[str] = []
+        missing: list[str] = []
+
+        for track in tracks:
+            artists = playlists.credited(track, library)
+
+            if not artists and track["artist"] not in missing:
+                missing.append(track["artist"])
+
+            for artist in artists:
+                artist_id = str(artist.get("Id") or "")
+
+                if artist_id and artist_id not in pools:
+                    pools[artist_id] = await service.artist_tracks(server, artist_id, user_id, self.ARTIST_TRACKS)
+                    names.append(str(artist.get("Name") or ""))
+
+        ids, lacking = playlists.match_jams(tracks, library, pools)
+        mix["tracks"] = len(ids)
+        mix["artists"] = names[:5]
+        mix["missing"] = missing[:5]
+        logger.info("[MusicPlaylists] Daily Jams: %s of %s tracks in the library.", len(ids), len(tracks))
+
+        if len(ids) < playlists.MINIMUM:
+            mix["note"] = f"only {len(ids)} of its {len(tracks)} tracks are in your library; the playlist was left as it was"
+            return
+
+        try:
+            mix["note"] = await self._write(service, server, user_id, key, name, ids)
+        except JellyfinDownloadError as ex:
+            mix["note"] = str(ex)
+            mix["failed"] = True
+            return
+
+        if lacking:
+            mix["note"] += f"; {lacking} of its {len(tracks)} tracks are not in your library"
 
     async def _write(self, service, server: str, user_id: str, key: str, name: str, ids: list[str]) -> str:
         """Fill the playlist, creating it the first time. Returns what was done; raises when it could not be."""

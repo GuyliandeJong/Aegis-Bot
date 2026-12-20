@@ -570,10 +570,25 @@ fails (ListenBrainz or Jellyfin does not answer, a playlist cannot be
 written) is tried again in an hour. `/music mixes` (administrators) rebuilds
 them now and lists what each got.
 
+**Daily Jams.** In the same run the bot copies the newest "Daily Jams"
+playlist that ListenBrainz made for you into a Jellyfin playlist called
+**Daily Jams**, in ListenBrainz's order, with the tracks you own. A track
+is found by its artist (the MusicBrainz id when Jellyfin has one, else
+every library artist named in the artist credit, so "A feat. B" counts for
+both) and its title, with case, accents, punctuation and bracketed parts
+such as "(feat. X)" or "[Remastered]" ignored. MusicBrainz ids on the
+tracks themselves are not needed. Fewer than five tracks found leaves the
+playlist as it was, and `/music mixes` says how many were not in your
+library. ListenBrainz makes Daily Jams only once it has some listening
+of yours. The weekly playlists (Weekly Jams, Weekly Exploration) are left
+to the Jellyfin ListenBrainz plugin, which syncs those. Daily Jams does not
+start downloads. `MUSIC_PLAYLISTS_DAILY_JAMS=false` turns it off.
+
 ```text
 MUSIC_PLAYLISTS=false          # true turns the nightly run on
 MUSIC_PLAYLISTS_HOUR=4
 MUSIC_PLAYLISTS_SIZE=30
+MUSIC_PLAYLISTS_DAILY_JAMS=true
 MUSIC_PLAYLISTS_DOWNLOAD=false # true also downloads albums for artists you lack
 MUSIC_PLAYLISTS_DOWNLOAD_ALBUMS=2
 ```

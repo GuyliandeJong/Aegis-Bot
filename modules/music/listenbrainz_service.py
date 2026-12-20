@@ -46,6 +46,12 @@ class ListenBrainzChallenge(ListenBrainzTransient):
     """ListenBrainz answered with a browser-check web page instead of data."""
 
 
+# How ListenBrainz marks its own playlists (JSPF extensions) and which one is Daily Jams.
+JSPF_PLAYLIST = "https://musicbrainz.org/doc/jspf#playlist"
+JSPF_TRACK = "https://musicbrainz.org/doc/jspf#track"
+DAILY_JAMS = "daily-jams"
+
+
 def items(value) -> list[dict]:
     """A list from what ListenBrainz gave: a list, an object holding one, or nothing."""
     if isinstance(value, dict):
@@ -253,3 +259,42 @@ class ListenBrainzService:
                 rows.append((number(entry.get("total_listen_count")), name))
 
         return [name for _, name in sorted(rows, key=lambda r: -r[0])][:limit]
+
+    async def daily_jams(self) -> list[dict]:
+        """
+        The tracks of the newest "Daily Jams" playlist ListenBrainz made for
+        you, in order, as [{"title", "artist", "album", "artist_mbids"}].
+        [] when there is none yet: ListenBrainz needs some listening first.
+        """
+        data = await self._get(f"{self.API}/user/{self.user}/playlists/createdfor", count=25)
+        newest, newest_date = "", ""
+
+        for entry in items((data or {}).get("playlists") if isinstance(data, dict) else None):
+            playlist = entry.get("playlist") if isinstance(entry.get("playlist"), dict) else {}
+            extension = (playlist.get("extension") or {}).get(JSPF_PLAYLIST) or {}
+            metadata = extension.get("additional_metadata") if isinstance(extension.get("additional_metadata"), dict) else {}
+            algorithm = metadata.get("algorithm_metadata") if isinstance(metadata.get("algorithm_metadata"), dict) else {}
+            mbid = str(playlist.get("identifier") or "").rstrip("/").rsplit("/", 1)[-1]
+            date = str(playlist.get("date") or "")
+
+            if algorithm.get("source_patch") == DAILY_JAMS and mbid and date >= newest_date:
+                newest, newest_date = mbid, date
+
+        if not newest:
+            return []
+
+        data = await self._get(f"{self.API}/playlist/{newest}")
+        playlist = (data or {}).get("playlist") if isinstance(data, dict) else None
+        tracks = []
+
+        for track in items((playlist or {}).get("track")):
+            extension = (track.get("extension") or {}).get(JSPF_TRACK) or {}
+            artists = extension.get("artist_identifiers") if isinstance(extension.get("artist_identifiers"), list) else []
+            tracks.append({
+                "title": str(track.get("title") or ""),
+                "artist": str(track.get("creator") or ""),
+                "album": str(track.get("album") or ""),
+                "artist_mbids": [str(a).rstrip("/").rsplit("/", 1)[-1].lower() for a in artists if a],
+            })
+
+        return [t for t in tracks if t["title"] and t["artist"]]

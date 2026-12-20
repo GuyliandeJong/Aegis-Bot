@@ -2,7 +2,7 @@
 
 import discord
 
-from modules.torrents.torrent.approval import is_admin
+from utils.permissions import is_admin
 from modules.torrents.qbittorrent_service import QBittorrentService
 from utils.formatting import format_bytes
 from utils.logger import logger

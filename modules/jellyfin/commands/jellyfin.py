@@ -24,6 +24,7 @@ from utils import theme
 from utils.embeds import create_embed
 from utils.logger import logger
 from utils.open_messages import ExpiringView
+from utils.permissions import is_admin
 
 
 MOVIE_EMOJI = "🎬"
@@ -110,11 +111,6 @@ def movies_embed(
 
     embed.set_footer(text=" • ".join(footer))
     return embed, page, total_pages
-
-
-def _is_admin(user) -> bool:
-    permissions = getattr(user, "guild_permissions", None)
-    return bool(permissions and permissions.administrator)
 
 
 def _clock(seconds: int, hours_format: bool) -> str:
@@ -317,7 +313,7 @@ class JellyfinCog(commands.Cog):
         description="What is being played on your Jellyfin server right now.",
     )
     async def playing(self, interaction: discord.Interaction):
-        if not _is_admin(interaction.user):
+        if not is_admin(interaction.user):
             await interaction.response.send_message(
                 "Only administrators can see who is watching what.",
                 ephemeral=True,

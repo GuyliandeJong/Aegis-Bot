@@ -6,14 +6,10 @@ from modules.gamevault import tracking, update_engine
 from utils.formatting import format_bytes
 from utils.logger import logger
 from utils.open_messages import ExpiringView
+from utils.permissions import is_admin
 
 
 MAX_LISTED = 10
-
-
-def _is_admin(user) -> bool:
-    permissions = getattr(user, "guild_permissions", None)
-    return bool(permissions and permissions.administrator)
 
 
 def describe(check, auto: str = "") -> str:
@@ -120,7 +116,7 @@ class UpdatesView(ExpiringView):
         )
 
     async def _mute(self, interaction: discord.Interaction, position: str):
-        if not _is_admin(interaction.user):
+        if not is_admin(interaction.user):
             await interaction.response.send_message(
                 "Only administrators can change what is tracked.", ephemeral=True
             )

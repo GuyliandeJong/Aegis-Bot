@@ -8,6 +8,7 @@ import discord
 from modules.torrents.qbittorrent_service import QBittorrentService
 from utils.logger import logger
 from utils.open_messages import ExpiringView
+from utils.permissions import is_admin
 
 if TYPE_CHECKING:
     from modules.torrents.torrent.views.control_view import TorrentControlView
@@ -22,13 +23,7 @@ async def _require_administrator(
     Removing a torrent is open to whoever requested it, but deleting
     the files as well is limited to server administrators.
     """
-    permissions = getattr(
-        interaction.user,
-        "guild_permissions",
-        None,
-    )
-
-    if permissions is not None and permissions.administrator:
+    if is_admin(interaction.user):
         return True
 
     await interaction.response.send_message(

@@ -18,16 +18,12 @@ import discord
 from config.settings import settings
 from utils.logger import logger
 from utils.open_messages import ExpiringView
+from utils.permissions import is_admin
 
 
 def approval_required() -> bool:
     value = os.getenv("REQUEST_APPROVAL", "false")
     return value.strip().lower() in {"1", "true", "yes", "on"}
-
-
-def is_admin(user) -> bool:
-    permissions = getattr(user, "guild_permissions", None)
-    return bool(permissions is not None and permissions.administrator)
 
 
 def magnet_name(source_url: str) -> str:

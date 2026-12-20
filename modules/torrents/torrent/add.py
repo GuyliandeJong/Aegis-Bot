@@ -7,13 +7,13 @@ import discord
 from modules.torrents.torrent.approval import (
     approval_required,
     ask_approval,
-    is_admin,
 )
 from modules.torrents.torrent.views import TorrentControlView
 from modules.torrents.qbittorrent_service import QBittorrentService
 from modules.torrents.torrent_requesters import remember
 from utils.formatting import format_bytes
 from utils.logger import logger
+from utils.permissions import is_admin
 
 
 class TorrentAddMixin:

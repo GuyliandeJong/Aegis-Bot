@@ -45,6 +45,7 @@ from utils.embed_models import EmbedField
 from utils.embeds import create_embed
 from utils.formatting import format_bytes
 from utils.logger import logger
+from utils.permissions import is_admin
 
 
 GAME_EMOJI = "🎮"
@@ -86,11 +87,6 @@ def guarded(command):
                 logger.exception("[GameVault] The error could not be reported either.")
 
     return wrapper
-
-
-def _is_admin(user) -> bool:
-    permissions = getattr(user, "guild_permissions", None)
-    return bool(permissions and permissions.administrator)
 
 
 def game_line(game: dict, with_added: bool = False) -> str:
@@ -246,7 +242,7 @@ class PackingView(discord.ui.View):
         self.add_item(button)
 
     async def _press(self, interaction: discord.Interaction):
-        if not _is_admin(interaction.user):
+        if not is_admin(interaction.user):
             await interaction.response.send_message("Only administrators can do that.", ephemeral=True)
             return
 
@@ -284,7 +280,7 @@ class BacklogView(discord.ui.View):
             self.add_item(now)
 
     async def _press(self, interaction: discord.Interaction, now: bool = False):
-        if not _is_admin(interaction.user):
+        if not is_admin(interaction.user):
             await interaction.response.send_message("Only administrators can do that.", ephemeral=True)
             return
 
@@ -460,7 +456,7 @@ class GameVaultCog(commands.Cog):
     )
     @guarded
     async def reindex(self, interaction: discord.Interaction):
-        if not _is_admin(interaction.user):
+        if not is_admin(interaction.user):
             await interaction.response.send_message(
                 "Only administrators can re-index the library.",
                 ephemeral=True,
@@ -516,7 +512,7 @@ class GameVaultCog(commands.Cog):
         return entries
 
     async def _titles_for(self, interaction: discord.Interaction, current: str):
-        if not _is_admin(interaction.user) or not GameVaultService().configured:
+        if not is_admin(interaction.user) or not GameVaultService().configured:
             return []
 
         try:
@@ -557,7 +553,7 @@ class GameVaultCog(commands.Cog):
 
     async def _admin_only(self, interaction: discord.Interaction) -> bool:
         """True when it may go on; otherwise answers and returns False."""
-        if not _is_admin(interaction.user):
+        if not is_admin(interaction.user):
             await interaction.response.send_message(
                 "Only administrators can do that.", ephemeral=True
             )
@@ -1097,7 +1093,7 @@ class GameVaultCog(commands.Cog):
 
     @repackage.autocomplete("torrent")
     async def repackage_torrents(self, interaction: discord.Interaction, current: str):
-        if not _is_admin(interaction.user):
+        if not is_admin(interaction.user):
             return []
 
         try:

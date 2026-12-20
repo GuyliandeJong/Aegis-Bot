@@ -12,6 +12,7 @@ from utils.embeds import create_embed
 from utils.formatting import format_bytes, format_compact_duration
 from utils.logger import logger
 from utils.open_messages import ExpiringView
+from utils.permissions import is_admin
 
 
 def _target(name: str, default: float) -> float:
@@ -486,9 +487,7 @@ class SeedCleanupView(ExpiringView):
         self.add_item(dismiss)
 
     async def interaction_check(self, interaction: discord.Interaction):
-        permissions = getattr(interaction.user, "guild_permissions", None)
-
-        if permissions is not None and permissions.administrator:
+        if is_admin(interaction.user):
             return True
 
         await interaction.response.send_message(
@@ -631,9 +630,7 @@ class TorrentCleanupMixin:
     """Mixin providing `/torrent cleanup`."""
 
     async def _cleanup(self, interaction: discord.Interaction):
-        permissions = getattr(interaction.user, "guild_permissions", None)
-
-        if permissions is None or not permissions.administrator:
+        if not is_admin(interaction.user):
             await interaction.response.send_message(
                 "Only a server administrator can clean up torrents.",
                 ephemeral=True,

@@ -12,7 +12,7 @@ from modules.music import discovery
 from modules.music.discovery_monitor import DiscoveryMonitor, GIB, _int
 from modules.music.listenbrainz_service import ListenBrainzService
 from modules.music.playlist_monitor import PlaylistMonitor
-from modules.torrents.torrent.approval import is_admin
+from utils.permissions import is_admin
 from utils.formatting import format_bytes
 from utils.logger import logger
 

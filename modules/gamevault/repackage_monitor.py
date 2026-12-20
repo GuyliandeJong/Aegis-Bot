@@ -19,6 +19,7 @@ from utils import open_messages
 from utils.formatting import format_bytes
 from utils.logger import logger
 from utils.open_messages import ExpiringView
+from utils.permissions import is_admin
 
 
 CATEGORY = "PC"
@@ -159,9 +160,7 @@ class RepackageView(ExpiringView):
         self.add_item(button)
 
     async def _press(self, interaction: discord.Interaction):
-        permissions = getattr(interaction.user, "guild_permissions", None)
-
-        if not (permissions and permissions.administrator):
+        if not is_admin(interaction.user):
             await interaction.response.send_message(
                 "Only administrators can repackage a game.", ephemeral=True
             )

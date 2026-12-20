@@ -31,6 +31,7 @@ from utils import theme
 from utils.embed_models import EmbedField
 from utils.embeds import create_embed
 from utils.logger import logger
+from utils.permissions import is_admin
 
 
 # Area each top-level command is filed under. A command missing here
@@ -93,11 +94,6 @@ DETAIL_DESCRIPTION_LIMIT = 4096
 # ----------------------------------------------------------------
 
 
-def is_administrator(user) -> bool:
-    permissions = getattr(user, "guild_permissions", None)
-    return bool(permissions is not None and permissions.administrator)
-
-
 def _has_default_permissions(user, command) -> bool:
     """True when the user has the command's default permissions."""
     required = getattr(command, "default_permissions", None)
@@ -155,7 +151,7 @@ def visible_commands(tree, user, guild=None) -> list:
     Groups are expanded into their subcommands; the result is sorted
     by area, then by name.
     """
-    admin = is_administrator(user)
+    admin = is_admin(user)
     result = []
 
     for command in top_level_commands(tree, guild):

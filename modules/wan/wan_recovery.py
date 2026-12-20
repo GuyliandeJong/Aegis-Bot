@@ -27,6 +27,7 @@ import os
 from core import activity_log
 from modules.containers.portainer_service import PortainerError, PortainerService
 from utils.logger import logger
+from utils import env
 
 
 _tasks: set[asyncio.Task] = set()
@@ -38,10 +39,7 @@ def containers() -> list[str]:
 
 
 def _seconds(name: str, default: int) -> int:
-    try:
-        return max(0, int(os.getenv(name, str(default))))
-    except ValueError:
-        return default
+    return env.number(name, default, low=0)
 
 
 def min_outage() -> int:

@@ -13,10 +13,9 @@ from modules.torrents.jackett_service import JackettService, magnet_of
 from modules.torrents.qbittorrent_service import QBittorrentService
 from modules.torrents.torrent_requesters import remember
 from utils.logger import logger
+from utils import env
 
 
-def _flag(name: str, default: str = "false") -> bool:
-    return os.getenv(name, default).strip().lower() in {"1", "true", "yes", "on"}
 
 
 def jackett_configured() -> bool:
@@ -100,14 +99,11 @@ class UpdateMonitor(BaseMonitor):
 
     @staticmethod
     def enabled() -> bool:
-        return _flag("GAMEVAULT_UPDATE_CHECKS")
+        return env.flag("GAMEVAULT_UPDATE_CHECKS", False)
 
     @staticmethod
     def days() -> int:
-        try:
-            return max(1, int(os.getenv("GAMEVAULT_UPDATE_DAYS", "7")))
-        except ValueError:
-            return 7
+        return env.number("GAMEVAULT_UPDATE_DAYS", 7, low=1)
 
     async def check(self):
         if not self.enabled() or not GameVaultService().configured:
@@ -160,7 +156,7 @@ class UpdateMonitor(BaseMonitor):
 
         notes = {}
 
-        if _flag("GAMEVAULT_UPDATE_AUTO_DOWNLOAD"):
+        if env.flag("GAMEVAULT_UPDATE_AUTO_DOWNLOAD", False):
             have = {str(t.get("hash", "")).lower() for t in torrents}
 
             for check in fresh:

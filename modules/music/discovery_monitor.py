@@ -21,15 +21,9 @@ from modules.torrents.qbittorrent_service import QBittorrentService
 from modules.torrents.torrent_requesters import quiet, remember
 from utils.formatting import format_bytes
 from utils.logger import logger
+from utils import env
 
 GIB = 1024 ** 3
-
-
-def _int(name: str, default: int, low: int = 0) -> int:
-    try:
-        return max(low, int(os.getenv(name, str(default)).strip()))
-    except ValueError:
-        return default
 
 
 class DiscoveryMonitor(BaseMonitor):
@@ -113,10 +107,10 @@ class DiscoveryMonitor(BaseMonitor):
         """"true", "dry" or "false"; anything else is the default, "dry"."""
         value = os.getenv("MUSIC_DISCOVERY", "dry").strip().lower()
 
-        if value in {"1", "true", "yes", "on"}:
+        if value in env.TRUE:
             return "true"
 
-        return "false" if value in {"0", "false", "no", "off"} else "dry"
+        return "false" if value in env.FALSE else "dry"
 
     @staticmethod
     def _now() -> float:
@@ -157,8 +151,8 @@ class DiscoveryMonitor(BaseMonitor):
             outcome["note"] = "The torrents module is not running."
             return outcome
 
-        weekly_albums = _int("MUSIC_DISCOVERY_WEEKLY_ALBUMS", 5)
-        weekly_bytes = _int("MUSIC_DISCOVERY_WEEKLY_GB", 10) * GIB
+        weekly_albums = env.number("MUSIC_DISCOVERY_WEEKLY_ALBUMS", 5, low=0)
+        weekly_bytes = env.number("MUSIC_DISCOVERY_WEEKLY_GB", 10, low=0) * GIB
         albums_left, bytes_left = discovery.room(self.state["picked"], now, weekly_albums, weekly_bytes)
 
         if albums_left <= 0 or bytes_left <= 0:
@@ -214,7 +208,7 @@ class DiscoveryMonitor(BaseMonitor):
             return outcome
 
         albums_left, bytes_left = discovery.room(
-            self.state["picked"], now, _int("MUSIC_DISCOVERY_WEEKLY_ALBUMS", 5), _int("MUSIC_DISCOVERY_WEEKLY_GB", 10) * GIB
+            self.state["picked"], now, env.number("MUSIC_DISCOVERY_WEEKLY_ALBUMS", 5, low=0), env.number("MUSIC_DISCOVERY_WEEKLY_GB", 10, low=0) * GIB
         )
 
         if albums_left <= 0 or bytes_left <= 0:
@@ -237,9 +231,9 @@ class DiscoveryMonitor(BaseMonitor):
         self, found: list[dict], mode: str, now: float, per_run: int, outcome: dict, searcher, progress: Progress = None
     ) -> dict:
         """Look for an album of each artist in `found` and add (or, in preview, name) up to `per_run`."""
-        max_bytes = max(1, _int("MUSIC_DISCOVERY_MAX_ALBUM_GB", 2, 1)) * GIB
+        max_bytes = max(1, env.number("MUSIC_DISCOVERY_MAX_ALBUM_GB", 2, low=1)) * GIB
         albums_left, bytes_left = discovery.room(
-            self.state["picked"], now, _int("MUSIC_DISCOVERY_WEEKLY_ALBUMS", 5), _int("MUSIC_DISCOVERY_WEEKLY_GB", 10) * GIB
+            self.state["picked"], now, env.number("MUSIC_DISCOVERY_WEEKLY_ALBUMS", 5, low=0), env.number("MUSIC_DISCOVERY_WEEKLY_GB", 10, low=0) * GIB
         )
         have = await self._hashes()
         owned = await self._owned()
@@ -456,7 +450,7 @@ class DiscoveryMonitor(BaseMonitor):
             remember(added, settings.DISCORD_USER_ID)
 
             # A background job: no "started" and "completed" messages for it.
-            if os.getenv("MUSIC_QUIET_DOWNLOADS", "true").strip().lower() not in {"0", "false", "no", "off"}:
+            if env.flag("MUSIC_QUIET_DOWNLOADS", True):
                 quiet(added)
 
         return added

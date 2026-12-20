@@ -14,6 +14,7 @@ from modules.containers.portainer_service import PortainerError, PortainerServic
 from modules.torrents.qbittorrent_service import QBittorrentService
 from utils.formatting import format_compact_duration
 from utils.logger import logger
+from utils import env
 
 
 _tasks: set[asyncio.Task] = set()
@@ -91,17 +92,11 @@ class NoPeersMonitor(BaseMonitor):
 
     @staticmethod
     def minutes() -> int:
-        try:
-            return max(0, int(os.getenv("QBITTORRENT_NO_PEERS_MINUTES", "10")))
-        except ValueError:
-            return 10
+        return env.number("QBITTORRENT_NO_PEERS_MINUTES", 10, low=0)
 
     @staticmethod
     def unreachable_minutes() -> int:
-        try:
-            return max(0, int(os.getenv("QBITTORRENT_UNREACHABLE_MINUTES", "15")))
-        except ValueError:
-            return 15
+        return env.number("QBITTORRENT_UNREACHABLE_MINUTES", 15, low=0)
 
     @staticmethod
     def container() -> str:

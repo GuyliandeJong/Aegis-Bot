@@ -7,6 +7,7 @@ from config.paths import DATA_DIR
 from core.base_monitor import BaseMonitor
 from modules.minecraft import minecraft_service
 from utils.logger import logger
+from utils import env
 
 
 class MinecraftMonitor(BaseMonitor):
@@ -60,8 +61,7 @@ class MinecraftMonitor(BaseMonitor):
 
     @staticmethod
     def join_alerts() -> bool:
-        value = os.getenv("MINECRAFT_JOIN_ALERTS", "false")
-        return value.strip().lower() in {"1", "true", "yes", "on"}
+        return env.flag("MINECRAFT_JOIN_ALERTS", False)
 
     @staticmethod
     def watched() -> set[str]:

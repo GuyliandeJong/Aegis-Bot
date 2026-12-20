@@ -1,7 +1,6 @@
 """Alerts when qBittorrent may be torrenting without its VPN."""
 
 import json
-import os
 
 from config.paths import DATA_DIR
 from config.settings import settings
@@ -10,6 +9,7 @@ from core.state import state
 from modules.torrents.qbittorrent_service import QBittorrentService
 from modules.wan.wan_service import WanService
 from utils.logger import logger
+from utils import env
 
 
 class VpnMonitor(BaseMonitor):
@@ -58,8 +58,7 @@ class VpnMonitor(BaseMonitor):
 
     @staticmethod
     def enabled() -> bool:
-        value = os.getenv("VPN_CHECK", "true")
-        return value.strip().lower() not in {"0", "false", "no", "off"}
+        return env.flag("VPN_CHECK", True)
 
     @staticmethod
     def configured() -> bool:

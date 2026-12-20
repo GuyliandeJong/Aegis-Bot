@@ -18,13 +18,13 @@ PlaybackMethod is "DirectPlay", "DirectStream", "Transcode (v:h264
 a:aac)" or "na" (EventMonitorEntryPoint.cs).
 """
 
-import os
 import re
 from collections import Counter
 from datetime import datetime
 
 from modules.jellyfin.jellyfin_service import JellyfinService
 from utils.logger import logger
+from utils import env
 
 
 # Music is listened to, not watched.
@@ -40,8 +40,7 @@ USER_ID = re.compile(r"^[0-9a-f]{32}$")
 
 
 def enabled() -> bool:
-    value = os.getenv("WEEKLY_SUMMARY_WATCH_STATS", "true")
-    return value.strip().lower() not in {"0", "false", "no", "off"}
+    return env.flag("WEEKLY_SUMMARY_WATCH_STATS", True)
 
 
 def query(since: float) -> str:

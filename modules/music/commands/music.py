@@ -9,12 +9,13 @@ from discord.ext import commands
 
 from core.notification_service import NotificationService
 from modules.music import discovery
-from modules.music.discovery_monitor import DiscoveryMonitor, GIB, _int
+from modules.music.discovery_monitor import DiscoveryMonitor, GIB
 from modules.music.listenbrainz_service import ListenBrainzService
 from modules.music.playlist_monitor import PlaylistMonitor
 from utils.permissions import is_admin
 from utils.formatting import format_bytes
 from utils.logger import logger
+from utils import env
 
 
 # Progress messages are shown at most this often (seconds): Discord limits
@@ -136,8 +137,8 @@ class MusicCog(commands.Cog):
             monitor.state["picked"],
             time.time(),
             monitor.mode(),
-            _int("MUSIC_DISCOVERY_WEEKLY_ALBUMS", 5),
-            _int("MUSIC_DISCOVERY_WEEKLY_GB", 10) * GIB,
+            env.number("MUSIC_DISCOVERY_WEEKLY_ALBUMS", 5, low=0),
+            env.number("MUSIC_DISCOVERY_WEEKLY_GB", 10, low=0) * GIB,
         )
         await interaction.response.send_message(text, ephemeral=True)
 

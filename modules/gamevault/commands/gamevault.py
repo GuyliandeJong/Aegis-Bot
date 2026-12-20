@@ -45,6 +45,7 @@ from utils.embed_models import EmbedField
 from utils.embeds import create_embed
 from utils.formatting import format_bytes
 from utils.logger import logger
+from utils import env
 from utils.permissions import is_admin
 
 
@@ -843,7 +844,7 @@ class GameVaultCog(commands.Cog):
 
         if repackage.resemblance(title, found[0].get("name", "")) < repackage.RESEMBLES:
             kind += "Check the download: its name does not look like this title. "
-        if now or os.getenv("GAMEVAULT_REPACKAGE_AUTO", "false").strip().lower() in ("1", "true", "yes", "on"):
+        if now or env.flag("GAMEVAULT_REPACKAGE_AUTO", False):
             then = f"The packing starts {starts_text(now)}; the result is posted in the alert channel."
         else:
             what = "New Game Downloaded" if new_game else "Update Downloaded"
@@ -911,7 +912,7 @@ class GameVaultCog(commands.Cog):
         total = sum(int(t.get("size", 0) or 0) for t, _title, _key in jobs)
         removal = (
             "Each unpacked download is removed from qBittorrent after it is packed."
-            if repackage_monitor._flag("GAMEVAULT_REPACKAGE_DELETE_SOURCE", "true")
+            if env.flag("GAMEVAULT_REPACKAGE_DELETE_SOURCE", True)
             else "The downloads are kept."
         )
 

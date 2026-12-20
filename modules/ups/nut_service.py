@@ -4,6 +4,7 @@ import asyncio
 import os
 
 from utils.logger import logger
+from utils import env
 
 
 class NutError(Exception):
@@ -28,10 +29,7 @@ class NutService:
         self.host = os.getenv("NUT_HOST", "").strip()
         self.ups = os.getenv("NUT_UPS", "ups").strip() or "ups"
 
-        try:
-            self.port = int(os.getenv("NUT_PORT", "3493") or 3493)
-        except ValueError:
-            self.port = 3493
+        self.port = env.number("NUT_PORT", 3493)
 
     @property
     def configured(self) -> bool:

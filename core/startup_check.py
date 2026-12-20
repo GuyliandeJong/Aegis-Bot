@@ -14,13 +14,13 @@ answer again, and one says which are still down when that time is over.
 """
 
 import asyncio
-import os
 import time
 
 import aiohttp
 
 from core import modules
 from utils.logger import logger
+from utils import env
 
 
 # Each service gets this long to answer.
@@ -34,10 +34,7 @@ _tasks: set = set()
 
 def recheck_seconds() -> int:
     """How long failed services are asked again; 0 turns it off."""
-    try:
-        minutes = max(0, int(os.getenv("STARTUP_RECHECK_MINUTES", "30").strip()))
-    except ValueError:
-        minutes = 30
+    minutes = env.number("STARTUP_RECHECK_MINUTES", 30, low=0)
 
     return minutes * 60
 

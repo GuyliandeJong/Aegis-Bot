@@ -1,7 +1,6 @@
 """Every night, rebuild a few daily mixes in Jellyfin from your ListenBrainz listening."""
 
 import json
-import os
 import random
 import time
 from datetime import datetime
@@ -14,13 +13,7 @@ from modules.music.progress import Progress, say
 from modules.music.discovery_monitor import DiscoveryMonitor
 from modules.music.listenbrainz_service import ListenBrainzError, ListenBrainzService
 from utils.logger import logger
-
-
-def _int(name: str, default: int, low: int, high: int) -> int:
-    try:
-        return min(high, max(low, int(os.getenv(name, str(default)).strip())))
-    except ValueError:
-        return default
+from utils import env
 
 
 class PlaylistMonitor(BaseMonitor):
@@ -93,11 +86,11 @@ class PlaylistMonitor(BaseMonitor):
 
     @staticmethod
     def enabled() -> bool:
-        return os.getenv("MUSIC_PLAYLISTS", "false").strip().lower() in {"1", "true", "yes", "on"}
+        return env.flag("MUSIC_PLAYLISTS", False)
 
     @staticmethod
     def downloads() -> bool:
-        return os.getenv("MUSIC_PLAYLISTS_DOWNLOAD", "false").strip().lower() in {"1", "true", "yes", "on"}
+        return env.flag("MUSIC_PLAYLISTS_DOWNLOAD", False)
 
     @staticmethod
     def _now() -> datetime:
@@ -115,7 +108,7 @@ class PlaylistMonitor(BaseMonitor):
         if self.state.get("day") == now.date().isoformat():
             return
 
-        if now.hour < _int("MUSIC_PLAYLISTS_HOUR", 4, 0, 23):
+        if now.hour < env.number("MUSIC_PLAYLISTS_HOUR", 4, 0, 23):
             return
 
         if time.time() < float(self.state.get("next") or 0):
@@ -197,7 +190,7 @@ class PlaylistMonitor(BaseMonitor):
         await say(progress, "Reading your all-time statistics from ListenBrainz…")
         rediscover = await self._rediscover(lb, known)
         wanted = {"favourites": mine, "similar": similar, "rediscover": rediscover}
-        size = _int("MUSIC_PLAYLISTS_SIZE", 30, 10, 100)
+        size = env.number("MUSIC_PLAYLISTS_SIZE", 30, 10, 100)
 
         wanted_not_owned: list[dict] = []
 
@@ -268,7 +261,7 @@ class PlaylistMonitor(BaseMonitor):
                 seen.add(key)
                 candidates.append(entry)
 
-        per_night = _int("MUSIC_PLAYLISTS_DOWNLOAD_ALBUMS", 2, 1, 5)
+        per_night = env.number("MUSIC_PLAYLISTS_DOWNLOAD_ALBUMS", 2, 1, 5)
 
         try:
             result = await DiscoveryMonitor(self.notification_service).fetch(candidates[:15], per_night, progress)

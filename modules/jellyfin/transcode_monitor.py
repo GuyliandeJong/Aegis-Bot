@@ -1,7 +1,6 @@
 """Alerts when someone's playback makes Jellyfin transcode."""
 
 import json
-import os
 import time
 
 import discord
@@ -13,6 +12,7 @@ from modules.jellyfin.jellyfin_service import JellyfinService
 from modules.jellyfin.transcode import describe_reasons
 from utils.formatting import format_compact_duration
 from utils.logger import logger
+from utils import env
 
 
 class TranscodeMonitor(BaseMonitor):
@@ -63,17 +63,13 @@ class TranscodeMonitor(BaseMonitor):
     def _now() -> float:
         return time.time()
 
-    @staticmethod
-    def _on(name: str, default: str) -> bool:
-        return os.getenv(name, default).strip().lower() not in {"0", "false", "no", "off"}
-
     @classmethod
     def enabled(cls) -> bool:
-        return cls._on("JELLYFIN_TRANSCODE_ALERTS", "true")
+        return env.flag("JELLYFIN_TRANSCODE_ALERTS", True)
 
     @classmethod
     def audio_alerts(cls) -> bool:
-        return cls._on("JELLYFIN_TRANSCODE_AUDIO_ALERTS", "false")
+        return env.flag("JELLYFIN_TRANSCODE_AUDIO_ALERTS", False)
 
     def load_state(self):
         try:

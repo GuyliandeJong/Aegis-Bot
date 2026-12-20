@@ -8,6 +8,7 @@ import shutil
 from config.paths import DATA_DIR
 from core.base_monitor import BaseMonitor
 from utils.logger import logger
+from utils import env
 
 
 class SmartMonitor(BaseMonitor):
@@ -61,10 +62,7 @@ class SmartMonitor(BaseMonitor):
 
     @staticmethod
     def wear_limit() -> int:
-        try:
-            return max(1, int(os.getenv("SMART_NVME_WEAR", "90")))
-        except ValueError:
-            return 90
+        return env.number("SMART_NVME_WEAR", 90, low=1)
 
     def load_state(self):
         try:

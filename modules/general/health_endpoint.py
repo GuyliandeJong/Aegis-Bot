@@ -7,6 +7,7 @@ from aiohttp import web
 
 from core import monitor_manager
 from utils.logger import logger
+from utils import env
 
 
 class HealthEndpoint:
@@ -36,10 +37,7 @@ class HealthEndpoint:
 
     @staticmethod
     def port() -> int:
-        try:
-            return max(0, int(os.getenv("HEALTH_PORT", "0") or 0))
-        except ValueError:
-            return 0
+        return env.number("HEALTH_PORT", 0, low=0)
 
     @staticmethod
     def host() -> str:

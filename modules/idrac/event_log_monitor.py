@@ -1,7 +1,6 @@
 """Alerts for new entries in iDRAC's System Event Log."""
 
 import json
-import os
 from datetime import datetime
 
 import aiohttp
@@ -10,11 +9,9 @@ from config.paths import DATA_DIR
 from core.base_monitor import BaseMonitor
 from modules.idrac.hardware_service import HardwareService
 from utils.logger import logger
+from utils import env
 
 
-def _flag(name: str, default: str) -> bool:
-    value = os.getenv(name, default)
-    return value.strip().lower() not in {"0", "false", "no", "off"}
 
 
 class EventLogMonitor(BaseMonitor):
@@ -73,11 +70,11 @@ class EventLogMonitor(BaseMonitor):
 
     @staticmethod
     def enabled() -> bool:
-        return _flag("IDRAC_EVENT_LOG", "true")
+        return env.flag("IDRAC_EVENT_LOG", True)
 
     @staticmethod
     def report_all() -> bool:
-        return _flag("IDRAC_EVENT_LOG_ALL", "false")
+        return env.flag("IDRAC_EVENT_LOG_ALL", False)
 
     def _last_created(self) -> datetime | None:
         try:

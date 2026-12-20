@@ -18,6 +18,7 @@ from utils import time_window
 from utils import open_messages
 from utils.formatting import format_bytes
 from utils.logger import logger
+from utils import env
 from utils.open_messages import ExpiringView
 from utils.permissions import is_admin
 
@@ -28,8 +29,6 @@ CATEGORY = "PC"
 _tasks: set[asyncio.Task] = set()
 
 
-def _flag(name: str, default: str) -> bool:
-    return os.getenv(name, default).strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _find_file(roots: list[Path], name: str, depth: int = 3) -> Path | None:
@@ -302,7 +301,7 @@ class RepackageMonitor(BaseMonitor):
 
         for job in jobs:
             # "start": queued by /gamevault backlog, which was confirmed already.
-            if job.get("start") or _flag("GAMEVAULT_REPACKAGE_AUTO", "false"):
+            if job.get("start") or env.flag("GAMEVAULT_REPACKAGE_AUTO", False):
                 # Outside the packing window it stays as it is and is looked at again each minute.
                 if not (opened or job.get("now")):
                     continue
@@ -569,7 +568,7 @@ class RepackageMonitor(BaseMonitor):
                 raise repackage.RepackageError("the download holds no files")
 
             await asyncio.to_thread(repackage.check_space, folder, size)
-            compress = _flag("GAMEVAULT_REPACKAGE_COMPRESS", "false")
+            compress = env.flag("GAMEVAULT_REPACKAGE_COMPRESS", False)
 
             self._progress_message = None
             progress = asyncio.create_task(self._progress(job, partial, size))
@@ -767,10 +766,10 @@ class RepackageMonitor(BaseMonitor):
         GAMEVAULT_REPACKAGE_DELETE_OLD=dry nothing is deleted; the files
         that would be are returned in the last list.
         """
-        mode = os.getenv("GAMEVAULT_REPACKAGE_DELETE_OLD", "false").strip().lower()
+        mode = env.text("GAMEVAULT_REPACKAGE_DELETE_OLD").lower()
         dry = mode in {"dry", "dry-run", "preview"}
 
-        if not dry and not _flag("GAMEVAULT_REPACKAGE_DELETE_OLD", "false"):
+        if not dry and not env.flag("GAMEVAULT_REPACKAGE_DELETE_OLD", False):
             return [], [], []
 
         older = repackage.older_versions(own, name)
@@ -814,7 +813,7 @@ class RepackageMonitor(BaseMonitor):
         return gone, left, would
 
     async def _remove_source(self, job: dict) -> bool:
-        if not _flag("GAMEVAULT_REPACKAGE_DELETE_SOURCE", "true"):
+        if not env.flag("GAMEVAULT_REPACKAGE_DELETE_SOURCE", True):
             return False
 
         service = QBittorrentService()

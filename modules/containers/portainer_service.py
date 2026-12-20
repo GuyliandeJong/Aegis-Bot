@@ -22,7 +22,6 @@ Settings are read from .env, like JackettService and JellyfinService:
 
 import asyncio
 import json
-import os
 import re
 import time
 from pathlib import Path
@@ -31,6 +30,7 @@ from urllib.parse import quote
 import aiohttp
 
 from utils.logger import logger
+from utils import env
 
 
 # Docker's default grace period before a stop becomes a kill.
@@ -60,10 +60,6 @@ _list_cache: dict = {"at": 0.0, "data": None}
 
 class PortainerError(Exception):
     """An error whose message is safe to show in Discord."""
-
-
-def _env(name: str) -> str:
-    return os.getenv(name, "").strip()
 
 
 def _split(value: str) -> list[str]:
@@ -98,20 +94,16 @@ class PortainerService:
     """Container operations through the Portainer API."""
 
     def __init__(self):
-        self.url = _env("PORTAINER_URL").rstrip("/")
-        self.api_key = _env("PORTAINER_API_KEY")
-        self.endpoint_id = _env("PORTAINER_ENDPOINT_ID")
-        self.verify_tls = _env("PORTAINER_VERIFY_TLS").lower() not in (
-            "false",
-            "0",
-            "no",
-        )
+        self.url = env.text("PORTAINER_URL").rstrip("/")
+        self.api_key = env.text("PORTAINER_API_KEY")
+        self.endpoint_id = env.text("PORTAINER_ENDPOINT_ID")
+        self.verify_tls = env.flag("PORTAINER_VERIFY_TLS", True)
         self.protected = {
-            name.lower() for name in _split(_env("PORTAINER_PROTECTED"))
+            name.lower() for name in _split(env.text("PORTAINER_PROTECTED"))
         }
         self.allowed_user_ids = set()
 
-        for value in _split(_env("PORTAINER_ALLOWED_USER_IDS")):
+        for value in _split(env.text("PORTAINER_ALLOWED_USER_IDS")):
             if value.isdigit():
                 self.allowed_user_ids.add(int(value))
 
@@ -145,7 +137,7 @@ class PortainerService:
         default (the start of its id), and its name.
         """
         ids = cls.own_ids()
-        hostname = _env("HOSTNAME")
+        hostname = env.text("HOSTNAME")
 
         return [
             lambda c: c["id"] in ids,

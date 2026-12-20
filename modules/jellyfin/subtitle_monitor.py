@@ -4,7 +4,6 @@ Jellyfin library, a few at a time.
 """
 
 import json
-import os
 from datetime import datetime
 
 from config.paths import DATA_DIR
@@ -12,6 +11,7 @@ from core.base_monitor import BaseMonitor
 from modules.jellyfin import subtitle_fetch
 from modules.jellyfin.jellyfin_service import JellyfinService
 from utils.logger import logger
+from utils import env
 
 
 class SubtitleMonitor(BaseMonitor):
@@ -48,10 +48,7 @@ class SubtitleMonitor(BaseMonitor):
 
     @staticmethod
     def run_hour() -> int:
-        try:
-            return min(23, max(0, int(os.getenv("SUBTITLE_HOUR", "6"))))
-        except ValueError:
-            return 6
+        return env.number("SUBTITLE_HOUR", 6, low=0, high=23)
 
     def load_state(self):
         try:

@@ -7,6 +7,7 @@ from config.paths import DATA_DIR
 from core.base_monitor import BaseMonitor
 from modules.containers.portainer_service import PortainerError, PortainerService
 from utils.logger import logger
+from utils import env
 
 
 # Exit codes of a normal stop: clean exit, docker stop (SIGTERM), or a
@@ -76,7 +77,7 @@ class ContainerMonitor(BaseMonitor):
 
     @staticmethod
     def enabled() -> bool:
-        return os.getenv("CONTAINER_ALERTS", "true").strip().lower() not in {"0", "false", "no", "off"}
+        return env.flag("CONTAINER_ALERTS", True)
 
     @staticmethod
     def ignored() -> set[str]:

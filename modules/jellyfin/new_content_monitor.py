@@ -4,7 +4,6 @@ of series the primary library already holds.
 """
 
 import json
-import os
 from datetime import datetime
 
 import discord
@@ -20,6 +19,7 @@ from modules.jellyfin.jellyfin_compare import (
 )
 from modules.jellyfin.jellyfin_service import JellyfinService
 from utils.logger import logger
+from utils import env
 
 
 class JellyfinNewContentMonitor(BaseMonitor):
@@ -55,15 +55,11 @@ class JellyfinNewContentMonitor(BaseMonitor):
 
     @staticmethod
     def enabled() -> bool:
-        value = os.getenv("JELLYFIN_NEW_CONTENT_ALERTS", "true")
-        return value.strip().lower() not in {"0", "false", "no", "off"}
+        return env.flag("JELLYFIN_NEW_CONTENT_ALERTS", True)
 
     @staticmethod
     def run_hour() -> int:
-        try:
-            return min(23, max(0, int(os.getenv("JELLYFIN_NEW_CONTENT_HOUR", "10"))))
-        except ValueError:
-            return 10
+        return env.number("JELLYFIN_NEW_CONTENT_HOUR", 10, low=0, high=23)
 
     def load_state(self):
         if not self.STATE_FILE.exists():

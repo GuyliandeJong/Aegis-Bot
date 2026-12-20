@@ -8,18 +8,17 @@ playtime is the difference to the totals now. The first summary only
 records them.
 """
 
-import os
 
 from modules.gamevault.gamevault_service import GameVaultService, game_summary
 from utils.formatting import format_compact_duration
+from utils import env
 
 # Games listed; the rest is counted.
 TOP = 5
 
 
 def enabled() -> bool:
-    value = os.getenv("WEEKLY_SUMMARY_PLAY_STATS", "true")
-    return value.strip().lower() not in {"0", "false", "no", "off"}
+    return env.flag("WEEKLY_SUMMARY_PLAY_STATS", True)
 
 
 def key(row: dict) -> str:

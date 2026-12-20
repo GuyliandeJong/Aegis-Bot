@@ -1,7 +1,6 @@
 """Tells when games were added to the GameVault library."""
 
 import json
-import os
 
 from config.paths import DATA_DIR
 from core.base_monitor import BaseMonitor
@@ -10,6 +9,7 @@ from modules.gamevault.gamevault_service import GameVaultError, GameVaultService
 from modules.torrents import pc_library
 from utils.formatting import format_bytes
 from utils.logger import logger
+from utils import env
 from discord.utils import escape_markdown
 
 
@@ -45,15 +45,11 @@ class LibraryMonitor(BaseMonitor):
 
         # Read here rather than at import: .env is loaded after the
         # monitors are imported.
-        try:
-            self.INTERVAL = max(60, int(os.getenv("GAMEVAULT_INTERVAL", "600")))
-        except ValueError:
-            self.INTERVAL = 600
+        self.INTERVAL = env.number("GAMEVAULT_INTERVAL", 600, low=60)
 
     @staticmethod
     def enabled() -> bool:
-        value = os.getenv("GAMEVAULT_NEW_GAMES_ALERT", "true").strip().lower()
-        return value not in {"0", "false", "no", "off"}
+        return env.flag("GAMEVAULT_NEW_GAMES_ALERT", True)
 
     def load_state(self):
         try:

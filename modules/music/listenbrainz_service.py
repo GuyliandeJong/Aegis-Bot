@@ -27,11 +27,11 @@ fit to show to a person, never with the token in it.
 """
 
 import asyncio
-import os
 
 import aiohttp
 
 from utils.logger import logger
+from utils import env
 
 
 class ListenBrainzError(Exception):
@@ -44,10 +44,6 @@ class ListenBrainzTransient(ListenBrainzError):
 
 class ListenBrainzChallenge(ListenBrainzTransient):
     """ListenBrainz answered with a browser-check web page instead of data."""
-
-
-def _env(name: str) -> str:
-    return os.getenv(name, "").strip()
 
 
 def items(value) -> list[dict]:
@@ -90,9 +86,9 @@ class ListenBrainzService:
     RETRY_WAITS = (5, 20)
 
     def __init__(self) -> None:
-        self.user = _env("LISTENBRAINZ_USER")
-        self.token = _env("LISTENBRAINZ_TOKEN")
-        self.algorithm = _env("LISTENBRAINZ_SIMILAR_ALGORITHM") or self.ALGORITHM
+        self.user = env.text("LISTENBRAINZ_USER")
+        self.token = env.text("LISTENBRAINZ_TOKEN")
+        self.algorithm = env.text("LISTENBRAINZ_SIMILAR_ALGORITHM") or self.ALGORITHM
 
     @property
     def configured(self) -> bool:

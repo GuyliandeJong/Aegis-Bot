@@ -18,6 +18,7 @@ from pathlib import Path
 
 from modules.torrents.release_name import pc_title
 from utils.logger import logger
+from utils import env
 
 
 # A slow or hung network share must not stall the bot.
@@ -36,12 +37,7 @@ STOP_WORDS = {"a", "an", "and", "of", "the"}
 
 def depth() -> int:
     """How many folder levels are searched, 1 to 3 (PC_GAMES_DIR_DEPTH)."""
-    try:
-        value = int(os.getenv("PC_GAMES_DIR_DEPTH", "1"))
-    except ValueError:
-        return 1
-
-    return min(3, max(1, value))
+    return env.number("PC_GAMES_DIR_DEPTH", 1, low=1, high=3)
 
 
 def games_dir() -> Path | None:

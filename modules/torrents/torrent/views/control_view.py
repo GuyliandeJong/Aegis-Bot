@@ -2,13 +2,13 @@
 from __future__ import annotations
 
 import asyncio
-import os
 
 import discord
 
 from modules.torrents import torrent_panels
 from modules.torrents.qbittorrent_service import QBittorrentService
 from utils.logger import logger
+from utils import env
 from utils.open_messages import ExpiringView
 
 from .delete_view import TorrentDeleteConfirmationView
@@ -250,7 +250,7 @@ class TorrentControlView(ExpiringView):
 
     def _remove_when_done(self) -> bool:
         """Whether the panel is deleted now: its torrent finished while it was open and the setting allows it."""
-        if os.getenv("TORRENT_INFO_REMOVE_WHEN_DONE", "true").strip().lower() in {"0", "false", "no", "off"}:
+        if not env.flag("TORRENT_INFO_REMOVE_WHEN_DONE", True):
             return False
 
         return self.was_downloading and self._is_completed(self.torrent)

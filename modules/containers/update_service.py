@@ -31,6 +31,7 @@ import aiohttp
 
 from config.paths import CONFIG_DIR, DATA_DIR
 from utils.logger import logger
+from utils import env
 
 
 REQUEST_FILE = DATA_DIR / "update_request"
@@ -78,8 +79,7 @@ _PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/*-]{0,99}$")
 
 def enabled() -> bool:
     """REMOTE_UPDATE is on: the host service is installed (see docs)."""
-    value = os.getenv("REMOTE_UPDATE", "false")
-    return value.strip().lower() in {"1", "true", "yes", "on"}
+    return env.flag("REMOTE_UPDATE", False)
 
 
 def valid_branch(name: str) -> bool:

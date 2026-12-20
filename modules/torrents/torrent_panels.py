@@ -11,12 +11,12 @@ was already done is never recorded, because somebody is reading it.
 """
 
 import json
-import os
 
 import discord
 
 from config.paths import DATA_DIR
 from utils.logger import logger
+from utils import env
 
 
 STATE_FILE = DATA_DIR / "torrent_panels.json"
@@ -28,7 +28,7 @@ _panels: dict[str, list[dict]] | None = None
 
 
 def enabled() -> bool:
-    return os.getenv("TORRENT_INFO_REMOVE_WHEN_DONE", "true").strip().lower() not in {"0", "false", "no", "off"}
+    return env.flag("TORRENT_INFO_REMOVE_WHEN_DONE", True)
 
 
 def _load() -> dict[str, list[dict]]:

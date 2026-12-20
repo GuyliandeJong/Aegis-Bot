@@ -15,6 +15,7 @@ from modules.general.weekly_summary_monitor import DAYS
 from modules.torrents.qbittorrent_service import QBittorrentService
 from utils.formatting import format_bytes, format_compact_duration
 from utils.logger import logger
+from utils import env
 
 
 class SeedCleanupMonitor(BaseMonitor):
@@ -69,8 +70,7 @@ class SeedCleanupMonitor(BaseMonitor):
 
     @staticmethod
     def enabled() -> bool:
-        value = os.getenv("CLEANUP_REMINDER", "true")
-        return value.strip().lower() not in {"0", "false", "no", "off"}
+        return env.flag("CLEANUP_REMINDER", True)
 
     @staticmethod
     def schedule() -> tuple[int, int]:
@@ -78,10 +78,7 @@ class SeedCleanupMonitor(BaseMonitor):
         day = os.getenv("CLEANUP_REMINDER_DAY", "saturday").strip().lower()
         weekday = DAYS.index(day) if day in DAYS else 5
 
-        try:
-            hour = min(23, max(0, int(os.getenv("CLEANUP_REMINDER_HOUR", "11"))))
-        except ValueError:
-            hour = 11
+        hour = env.number("CLEANUP_REMINDER_HOUR", 11, low=0, high=23)
 
         return weekday, hour
 

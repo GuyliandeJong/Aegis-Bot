@@ -11,6 +11,7 @@ from modules.torrents.qbittorrent_service import QBittorrentService
 from modules.torrents.torrent_requesters import mention_for
 from utils.formatting import format_compact_duration
 from utils.logger import logger
+from utils import env
 from discord.utils import escape_markdown
 
 
@@ -57,8 +58,7 @@ class DeadTorrentMonitor(BaseMonitor):
 
     @staticmethod
     def delete_files() -> bool:
-        value = os.getenv("DEAD_TORRENT_DELETE_FILES", "true")
-        return value.strip().lower() not in {"0", "false", "no", "off"}
+        return env.flag("DEAD_TORRENT_DELETE_FILES", True)
 
     @classmethod
     def enabled(cls) -> bool:

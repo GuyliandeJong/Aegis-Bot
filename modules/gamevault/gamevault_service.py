@@ -21,18 +21,14 @@ is fit to show to a person.
 """
 
 import json
-import os
 from datetime import datetime, timezone
 
 import aiohttp
+from utils import env
 
 
 class GameVaultError(Exception):
     """A request failed; the message is suitable for showing in Discord."""
-
-
-def _env(name: str) -> str:
-    return os.getenv(name, "").strip()
 
 
 def parse_time(value) -> datetime | None:
@@ -74,8 +70,8 @@ class GameVaultService:
     REINDEX_TIMEOUT = 300
 
     def __init__(self) -> None:
-        self.url = _env("GAMEVAULT_URL").rstrip("/")
-        self.api_key = _env("GAMEVAULT_API_KEY")
+        self.url = env.text("GAMEVAULT_URL").rstrip("/")
+        self.api_key = env.text("GAMEVAULT_API_KEY")
 
     @property
     def configured(self) -> bool:

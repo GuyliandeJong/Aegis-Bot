@@ -5,7 +5,6 @@ and tell the person who asked for it.
 """
 
 import asyncio
-import os
 import time
 
 from modules.jellyfin.jellyfin_compare import episode_numbers
@@ -14,6 +13,7 @@ from modules.torrents.release_name import parse
 from modules.jellyfin import subtitle_fetch
 from modules.torrents.torrent_requesters import is_quiet, mention_for
 from utils.logger import logger
+from utils import env
 
 
 # How often and how long to look for the title after the refresh.
@@ -35,8 +35,7 @@ _tasks: set[asyncio.Task] = set()
 
 
 def enabled() -> bool:
-    value = os.getenv("JELLYFIN_REFRESH_ON_COMPLETE", "true")
-    return value.strip().lower() not in {"0", "false", "no", "off"}
+    return env.flag("JELLYFIN_REFRESH_ON_COMPLETE", True)
 
 
 def start(notification_service, torrent: dict) -> None:

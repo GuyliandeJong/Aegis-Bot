@@ -28,13 +28,13 @@ Used in two places:
 
 import asyncio
 import json
-import os
 import time
 
 from config.paths import DATA_DIR
 from core import activity_log
 from modules.jellyfin.jellyfin_service import JellyfinService
 from utils.logger import logger
+from utils import env
 
 
 STATE_FILE = DATA_DIR / "subtitle_fetch.json"
@@ -47,27 +47,22 @@ CONFIRM_DELAY = 10
 RETRY_DAYS = 30
 
 
-def _flag(name: str, default: str) -> bool:
-    return os.getenv(name, default).strip().lower() not in {"0", "false", "no", "off"}
 
 
 def enabled() -> bool:
-    return _flag("SUBTITLE_AUTO_DOWNLOAD", "true")
+    return env.flag("SUBTITLE_AUTO_DOWNLOAD", True)
 
 
 def daily_limit() -> int:
-    try:
-        return max(0, int(os.getenv("SUBTITLE_DAILY_LIMIT", "10")))
-    except ValueError:
-        return 10
+    return env.number("SUBTITLE_DAILY_LIMIT", 10, low=0)
 
 
 def series() -> bool:
-    return _flag("SUBTITLE_SERIES", "true")
+    return env.flag("SUBTITLE_SERIES", True)
 
 
 def hearing_impaired() -> bool:
-    return _flag("SUBTITLE_HEARING_IMPAIRED", "false")
+    return env.flag("SUBTITLE_HEARING_IMPAIRED", False)
 
 
 # ----------------------------------------------------------------

@@ -21,6 +21,7 @@ from modules.torrents.qbittorrent_service import QBittorrentService
 from modules.torrents.release_name import music_title, parse, pc_title
 from utils.formatting import format_bytes, format_compact_duration
 from utils.logger import logger
+from utils import env
 
 
 DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
@@ -112,8 +113,7 @@ class WeeklySummaryMonitor(BaseMonitor):
 
     @staticmethod
     def enabled() -> bool:
-        value = os.getenv("WEEKLY_SUMMARY", "true")
-        return value.strip().lower() not in {"0", "false", "no", "off"}
+        return env.flag("WEEKLY_SUMMARY", True)
 
     @staticmethod
     def schedule() -> tuple[int, int]:
@@ -121,10 +121,7 @@ class WeeklySummaryMonitor(BaseMonitor):
         day = os.getenv("WEEKLY_SUMMARY_DAY", "sunday").strip().lower()
         weekday = DAYS.index(day) if day in DAYS else 6
 
-        try:
-            hour = min(23, max(0, int(os.getenv("WEEKLY_SUMMARY_HOUR", "10"))))
-        except ValueError:
-            hour = 10
+        hour = env.number("WEEKLY_SUMMARY_HOUR", 10, low=0, high=23)
 
         return weekday, hour
 
@@ -352,8 +349,7 @@ class WeeklySummaryMonitor(BaseMonitor):
 
     @staticmethod
     def image_updates_enabled() -> bool:
-        value = os.getenv("WEEKLY_SUMMARY_IMAGE_UPDATES", "true")
-        return value.strip().lower() not in {"0", "false", "no", "off"}
+        return env.flag("WEEKLY_SUMMARY_IMAGE_UPDATES", True)
 
     async def _image_updates(self, since: float) -> str | None:
         """
@@ -453,8 +449,7 @@ class WeeklySummaryMonitor(BaseMonitor):
 
     @staticmethod
     def new_content_enabled() -> bool:
-        value = os.getenv("WEEKLY_SUMMARY_NEW_CONTENT", "true")
-        return value.strip().lower() not in {"0", "false", "no", "off"}
+        return env.flag("WEEKLY_SUMMARY_NEW_CONTENT", True)
 
     # One server may take this long, all pages together, before it
     # counts as not answering.

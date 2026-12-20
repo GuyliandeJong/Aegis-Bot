@@ -10,7 +10,6 @@ torrents are added as usual.
 
 from __future__ import annotations
 
-import os
 from urllib.parse import parse_qs, unquote_plus, urlparse
 
 import discord
@@ -19,11 +18,11 @@ from config.settings import settings
 from utils.logger import logger
 from utils.open_messages import ExpiringView
 from utils.permissions import is_admin
+from utils import env
 
 
 def approval_required() -> bool:
-    value = os.getenv("REQUEST_APPROVAL", "false")
-    return value.strip().lower() in {"1", "true", "yes", "on"}
+    return env.flag("REQUEST_APPROVAL", False)
 
 
 def magnet_name(source_url: str) -> str:

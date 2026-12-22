@@ -32,6 +32,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+from modules.containers import connections
 from modules.containers.portainer_service import PortainerError, PortainerService
 from utils import theme
 from utils.embed_models import EmbedField
@@ -462,6 +463,25 @@ def _info_embed(
             EmbedField("Exit Code", str(details["exit_code"]), True)
         )
 
+    fields.append(
+        EmbedField(
+            "Connect",
+            connections.shorten(details["published"])
+            or details["network_note"]
+            or "No ports are open on the server.",
+            False,
+        )
+    )
+
+    if details["internal"]:
+        fields.append(
+            EmbedField(
+                "From other containers",
+                connections.shorten(details["internal"]),
+                False,
+            )
+        )
+
     if _service().protection_reason(container):
         fields.append(
             EmbedField(
@@ -647,7 +667,7 @@ async def _show_panel(
     await _present(
         interaction,
         _info_embed(interaction, container, details, notice),
-        InfoView(interaction.user.id, container),
+        InfoView(interaction.user.id, container, details["links"]),
         new=new,
     )
 
@@ -757,7 +777,9 @@ class OwnerView(ExpiringView):
 
     def _disable_all_buttons(self) -> None:
         for item in self.children:
-            item.disabled = True
+            # A link button does nothing in the bot, so it keeps working.
+            if not getattr(item, "url", None):
+                item.disabled = True
 
     def _expired_embed(self) -> discord.Embed | None:
         """The embed to show after timing out, or None to keep it."""
@@ -870,9 +892,14 @@ class ListView(OwnerView):
 
 
 class InfoView(OwnerView):
-    """Start / Restart / Stop / Logs / Refresh for one container."""
+    """Start / Restart / Stop / Logs / Refresh, and Open per web port."""
 
-    def __init__(self, user_id: int, container: dict):
+    def __init__(
+        self,
+        user_id: int,
+        container: dict,
+        links: list[tuple[str, str]] = (),
+    ):
         super().__init__(user_id, timeout=PANEL_TIMEOUT)
         self.container = container
         self.name = container["name"]
@@ -923,6 +950,17 @@ class InfoView(OwnerView):
             self.refresh_button,
         ):
             self.add_item(button)
+
+        # Link buttons open the browser. A stopped container has nothing
+        # to open. A row holds five buttons.
+        for port, url in links[:5] if running else ():
+            self.add_item(
+                discord.ui.Button(
+                    label="Open" if len(links) == 1 else f"Open :{port}",
+                    url=url,
+                    row=2,
+                )
+            )
 
     async def _start(self, interaction: discord.Interaction) -> None:
         await interaction.response.defer()

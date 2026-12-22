@@ -29,6 +29,7 @@ from urllib.parse import quote
 
 import aiohttp
 
+from modules.containers import connections
 from utils.logger import logger
 from utils import env
 
@@ -373,6 +374,10 @@ class PortainerService:
             "restart_count": data.get("RestartCount") or 0,
             "image": config.get("Image") or "",
             "tty": bool(config.get("Tty")),
+            "links": connections.links(data),
+            "published": connections.published(data),
+            "internal": connections.internal(data, str(data.get("Name") or "").lstrip("/")),
+            "network_note": connections.note(data),
         }
 
     async def logs(self, container_id: str, tail: int) -> str:

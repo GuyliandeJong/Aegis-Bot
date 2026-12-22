@@ -1674,6 +1674,17 @@ the person who asked.
   Restart, Stop, Logs and Refresh buttons. Buttons that do not apply
   (Start on a running container, Stop on a protected one) are disabled.
   Stop and Restart from the panel use the same confirmation.
+- The details panel lists where the container can be reached. "Connect"
+  has every port open on the server; with `CONTAINER_LINK_HOST` set to
+  the server's address, TCP ports become links. Docker does not say what
+  a port is for, so a link can lead to something that is not a web page.
+  Each link also gets an Open button (at most five, while the container
+  runs) that opens it in the browser; a host name without a dot gets the
+  link but no button, because Discord may refuse it.
+  A port open for both TCP and UDP (a torrent port, DNS) gets no link.
+  "From other containers" has the `name:port` addresses for the same
+  Docker network, such as the URL one app needs to reach another. It
+  lists the ports the image declares or the compose file publishes.
 - `stop` and `restart` ask for one confirmation.
 - `kill` asks for a confirmation and then for the container name.
 - `remove` asks for a confirmation, the container name and a final

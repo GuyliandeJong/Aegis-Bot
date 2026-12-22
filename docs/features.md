@@ -324,6 +324,32 @@ user name on each server. A server without it shows ▫️, and the reply
 says which setting is missing or which user was not found. The reply
 is private.
 
+### A second Jackett
+
+Jackett's proxy applies to all of its indexers. When one indexer needs
+the proxy (for example 1337x behind a VPN) and another fails through it
+(for example RuTracker, whose Cloudflare check FlareSolverr cannot pass
+from a VPN address), run a second Jackett without the proxy for that
+indexer and point the bot at both:
+
+```text
+JACKETT_2_URL=http://jackett-proxyless:9117
+JACKETT_2_API_KEY=...
+JACKETT_2_INDEXERS=rutracker
+```
+
+The indexers in `JACKETT_2_INDEXERS` are searched on the second Jackett,
+with its own API key; all others on the first. An indexer named there but
+not in `JACKETT_INDEXERS` is searched as well. Results are merged as if
+they came from one Jackett, so `/torrent search`, the music discovery and
+the GameVault update check all use both. A second Jackett that does not
+answer fails only its own indexers, named in the reply like any other
+failing indexer, and the startup check lists it as "Jackett 2". Without
+both `JACKETT_2_URL` and `JACKETT_2_API_KEY` everything goes to the first.
+An indexer on the second Jackett no longer goes through the first one's
+proxy, so the site sees the server's own address for searches and logins;
+downloads still go through qBittorrent.
+
 ### Cam, telesync and other kinds of release
 
 Jackett is searched without a category, so a search for a film also

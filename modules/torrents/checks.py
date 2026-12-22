@@ -41,4 +41,11 @@ def checks() -> dict:
     if base_url and api_key:
         found["Jackett"] = _check_jackett(base_url, api_key)
 
+    # A second Jackett (JACKETT_2_*) for indexers kept off the first one's proxy.
+    second_url = os.getenv("JACKETT_2_URL", "").strip().rstrip("/")
+    second_key = os.getenv("JACKETT_2_API_KEY", "").strip()
+
+    if second_url and second_key:
+        found["Jackett 2"] = _check_jackett(second_url, second_key)
+
     return found

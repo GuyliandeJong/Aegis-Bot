@@ -20,6 +20,7 @@ not that Discord or another person's Jellyfin behaves as assumed.
 
 | Script | Covers | Stand-ins |
 |---|---|---|
+| `check_jackett_second.py` | A second Jackett (`JACKETT_2_*`): its indexers searched there with its own API key and the rest on the first, results merged, an indexer only on the second list added, a failing second instance reported per indexer, the startup check covering both, a URL without a key ignored | Local fake Jackett (two instances) |
 | `check_cam_releases.py` | Cam and telesync releases hidden for movies (not PC) and DCP rips hidden for movies and series, a note shown above the results, a search word never counted, whole words only, the setting, the text when only those exist, the "Watch for a better release" button, the watchlist ignoring releases already seen | Fake search results |
 | `check_result_kinds.py` | Torznab categories read from a Jackett feed; a search showing only its own kind of content (games, music and adult releases hidden from Movies), unknown categories kept, the setting, the hidden count in the footer and the empty message, the watchlist using the same filter | Fake feed and results |
 | `check_jellyfin_music.py` | Matching typed or torrent text to an album by its artist and name (a self-titled album does not claim another album, years and format words ignored), the Jellyfin lookup for Music, the "already available" embed, and "Now in Jellyfin" after an album downloads | Stubbed Jellyfin |

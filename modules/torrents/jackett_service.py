@@ -63,6 +63,24 @@ class JackettService:
         else:
             self.indexers = self.DEFAULT_INDEXERS
 
+        # A second Jackett, for indexers that must not go through the
+        # first one's proxy (Jackett's proxy applies to all its indexers).
+        # The indexers in JACKETT_2_INDEXERS are searched there; the rest
+        # on the first.
+        self.second_url = os.getenv("JACKETT_2_URL", "").strip().rstrip("/")
+        self.second_key = os.getenv("JACKETT_2_API_KEY", "").strip()
+        self.second_indexers: tuple[str, ...] = ()
+
+        if self.second_url and self.second_key:
+            self.second_indexers = tuple(
+                indexer.strip()
+                for indexer in os.getenv("JACKETT_2_INDEXERS", "").split(",")
+                if indexer.strip()
+            )
+            self.indexers += tuple(
+                indexer for indexer in self.second_indexers if indexer not in self.indexers
+            )
+
         self.session: aiohttp.ClientSession | None = None
 
     async def connect(self):
@@ -499,6 +517,13 @@ class JackettService:
 
         return result
 
+    def endpoint(self, indexer: str) -> tuple[str, str]:
+        """The Jackett (URL, API key) that searches this indexer."""
+        if indexer in self.second_indexers:
+            return self.second_url, self.second_key
+
+        return self.base_url, self.api_key
+
     async def search_indexer(
         self,
         indexer,
@@ -512,13 +537,14 @@ class JackettService:
                 "Jackett HTTP session was not initialized."
             )
 
+        base_url, api_key = self.endpoint(indexer)
         url = (
-            f"{self.base_url}/api/v2.0/indexers/"
+            f"{base_url}/api/v2.0/indexers/"
             f"{indexer}/results/torznab/api"
         )
 
         params = {
-            "apikey": self.api_key,
+            "apikey": api_key,
             "t": "search",
             "q": query,
         }

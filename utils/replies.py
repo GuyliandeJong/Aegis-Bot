@@ -6,6 +6,9 @@ deleted COMMAND_REPLY_MINUTES after the bot last changed it. A reply that is
 still in use stays: its buttons work, a download is reporting its progress in
 it, or the command is still running. The time starts when that ends.
 
+The alert channel and the channel for downloads are a history: every message
+in them stays.
+
 Only answers to a person are handled here. Alerts, summaries and other
 messages the bot posts by itself are not replies and are never touched.
 
@@ -27,6 +30,9 @@ from utils.logger import logger
 
 
 STATE_FILE = DATA_DIR / "command_replies.json"
+
+# The settings that name the channels where every message stays.
+HISTORY_CHANNELS = ("ALERT_CHANNEL_ID", "TORRENT_CHANNEL_ID")
 
 # How often the replies are looked at.
 SWEEP_SECONDS = 5
@@ -52,6 +58,11 @@ _task: asyncio.Task | None = None
 def delay() -> int:
     """Seconds a finished reply stays; 0 keeps every reply."""
     return env.number("COMMAND_REPLY_MINUTES", 2, low=0, high=1440) * 60
+
+
+def _stays_in(channel_id) -> bool:
+    """Whether this is a channel where nothing is removed."""
+    return bool(channel_id) and channel_id in {env.number(name, 0) for name in HISTORY_CHANNELS}
 
 
 def _load() -> dict[int, dict]:
@@ -103,7 +114,7 @@ def track(message, interaction=None, thinking: bool = False) -> None:
     if not delay() or not message_id or message_id in _kept:
         return
 
-    if interaction is None and not channel_id:
+    if _stays_in(channel_id) or (interaction is None and not channel_id):
         return
 
     now = time.time()
@@ -220,8 +231,8 @@ def start(bot) -> None:
     """
     global _task
 
-    for message_id in list(_load()):
-        if open_messages.has_own_note(message_id):
+    for message_id, entry in list(_load().items()):
+        if open_messages.has_own_note(message_id) or _stays_in(entry["channel_id"]):
             forget(message_id)
 
     if _task is None:

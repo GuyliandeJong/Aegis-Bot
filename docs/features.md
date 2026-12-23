@@ -94,7 +94,13 @@ progress in it, or the command or button press is still being worked on. The pan
 These stay:
 
 - Alerts, summaries, packing progress and everything else the bot posts
-  by itself, in any channel.
+  by itself, in any channel. The update overview of `/bot update` is one
+  of these.
+- Everything in the alert channel (`ALERT_CHANNEL_ID`) and the channel for
+  downloads (`TORRENT_CHANNEL_ID`), replies to commands given there
+  included: they are the history. Give commands in another channel to
+  have the replies removed. Only a `/torrent info` panel still
+  goes when its torrent is done (`TORRENT_INFO_REMOVE_WHEN_DONE`).
 - Torrent requests that wait for approval, were rejected or expired: the
   person who asked may read the answer much later.
 - The note on a Jellyfin download that a restart cut off.

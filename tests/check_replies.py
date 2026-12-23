@@ -2,6 +2,7 @@
 import asyncio
 import json
 import logging
+import os
 import sys
 import types
 
@@ -29,8 +30,8 @@ replies.delay = lambda: DELAY
 DELAY = 0.3
 
 
-def message(mid, flags=0, components=(), answer=True, author=BOT, command=1):
-    data = {"id": str(mid), "channel_id": "10", "author": author, "content": "x", "timestamp": "2026-12-23T10:00:00+00:00", "edited_timestamp": None,
+def message(mid, flags=0, components=(), answer=True, author=BOT, command=1, channel=10):
+    data = {"id": str(mid), "channel_id": str(channel), "author": author, "content": "x", "timestamp": "2026-12-23T10:00:00+00:00", "edited_timestamp": None,
             "tts": False, "mention_everyone": False, "mentions": [], "mention_roles": [], "attachments": [], "embeds": [], "pinned": False,
             "type": 20 if answer else 0, "components": list(components), "flags": flags}
     if answer:
@@ -143,6 +144,16 @@ async def main():
         run("private", 220); await settle(0.2)
         print("private, token expired:", await swept(0.35), "| forgotten:", 220 not in replies._load())
 
+        # The update overview comes from a webhook; the alert and downloads channels are left alone.
+        overview = message(250, answer=False, author={"id": "99", "username": "Updates", "discriminator": "0000", "avatar": None, "bot": True}); overview["webhook_id"] = "99"
+        state.parse_message_create(overview); state.parse_message_update(overview); await settle()
+        print("update overview, posted and edited: tracked:", 250 in replies._load())
+        for name, channel in (("TORRENT_CHANNEL_ID", 20), ("ALERT_CHANNEL_ID", 30)):
+            os.environ[name] = str(channel)
+            state._add_private_channel(discord.DMChannel(me=state.user, state=state, data={**CHANNEL, "id": str(channel), "recipients": [{**USER, "id": str(channel)}]}))
+            state.parse_message_create(message(240 + channel, channel=channel)); state.parse_message_create(message(241 + channel)); await settle()
+            print(f"{name}: tracked:", 240 + channel in replies._load(), "| removed:", await swept(0.35))
+
         # Work that goes on after the reply changed, longer than the delay.
         cid = now + 3; run("slow", cid); await settle(0.1)
         state.parse_message_create(message(230, flags=128, command=cid)); state.parse_message_update(message(230, command=cid)); await settle()
@@ -160,10 +171,11 @@ async def main():
         for mid in (300, 301): state.parse_message_create(message(mid))
         run("private", now + 2); await settle(0.2)
         fake.id = 301; open_messages.remember(fake, note="own note", owner="transfer")
+        replies._load()[303] = {**replies._load()[300], "channel_id": 20}; replies._load()[304] = {**replies._load()[300], "channel_id": 30}; replies._save()
         replies._replies = None; replies._load()
         print("restart: on disk:", sorted(replies._load()))
         replies.SWEEP_SECONDS = 0.05; DELETED.clear(); replies.start(bot); await settle(0.5)
-        print("restart: removed:", DELETED, "| cut-off download stays")
+        print("restart: removed:", DELETED, "| cut-off download, downloads and alert channel stay")
 
         global DELAY
         DELAY = 0; state.parse_message_create(message(400)); await settle()

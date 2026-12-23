@@ -50,8 +50,8 @@ class Inter:
 
 import modules.wol.commands.wol as W
 calls = []; removed = []
-print('a /wol reply stays:', W.REPLY_SECONDS, 'seconds')
-W.REPLY_SECONDS = 0.05
+print('a /wol reply stays:', W.cleanup.REPLY_SECONDS, 'seconds')
+W.cleanup.REPLY_SECONDS = 0.05
 
 
 class FakeGPT:
@@ -75,7 +75,7 @@ for status, fail in (("asleep", None), ("awake", None), ("asleep", "status"), ("
     async def run():
         await cog.wol(i); early = len(removed)
         await asyncio.sleep(0.2)
-        return early, len(removed), len(cog._removals)
+        return early, len(removed), len(W.cleanup._removals)
     gone = asyncio.run(run()); r = i.sent[-1]
     print(f"  pc={status:6} fail={str(fail):6} -> gptwol calls={calls} reply={(r if isinstance(r, str) else r.title)!r} | removed at once, later, still waiting: {gone}")
 

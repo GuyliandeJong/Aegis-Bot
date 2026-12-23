@@ -25,7 +25,7 @@ one Discord server and runs in Docker.
 | jellyfin | Jellyfin: movie and album lookup with watched state, now playing, new content, subtitles, copies between servers, daily music mixes | `/jellyfin` | `JELLYFIN_1_URL`, `JELLYFIN_1_API_KEY` |
 | gamevault | GameVault game library: status, search, recent additions, new game alerts, re-indexing, newer versions of your games, packing finished downloads into the library, library audit | `/gamevault` | `GAMEVAULT_URL`, `GAMEVAULT_API_KEY` |
 | music | Music from your ListenBrainz listening: new albums by similar artists, three daily mixes in Jellyfin, albums for artists the mixes lack | `/music` | `LISTENBRAINZ_USER`, `LISTENBRAINZ_TOKEN` |
-| wol | Wake and sleep a computer through GPTWOL | `/wol` | `GPTWOL_HOST`, `GPTWOL_TARGET_IP`, `GPTWOL_TARGET_MAC` |
+| wol | Wake and sleep a computer through GPTWOL | `/wol`, `/pc shutdown` | `GPTWOL_HOST`, `GPTWOL_TARGET_IP`, `GPTWOL_TARGET_MAC` |
 | minecraft | Minecraft Java server status, joins, down alerts | `/minecraft` | `MINECRAFT_SERVERS` |
 | uptime | Public URLs answering and their TLS certificates | — | `UPTIME_URLS` |
 | ups | UPS power outages, low battery and a battery to replace, through NUT (untested on a real UPS) | — | `NUT_HOST` |

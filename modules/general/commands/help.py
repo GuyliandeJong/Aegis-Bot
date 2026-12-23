@@ -52,6 +52,7 @@ AREAS = {
     "esxi": "Server",
     "wan": "Server",
     "wol": "Server",
+    "pc": "Server",
 }
 
 AREA_ORDER = ["Torrents", "Jellyfin", "Server", "Containers", "Other"]

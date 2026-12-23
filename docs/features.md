@@ -24,6 +24,7 @@ off, and its commands and alerts do not exist.
 | `/minecraft` | Minecraft servers: online or not, version, players and latency | Everyone (private reply) | minecraft |
 | `/wan` | Public IP address | Administrators | wan |
 | `/wol` | Wakes the configured computer, or reports that it is already awake; the reply is removed after 2 minutes | Administrators | wol |
+| `/pc shutdown` | Shuts the configured computer down after a confirmation and reports whether it turned off; needs Sleep-on-LAN on the computer (see below) | Administrators | wol |
 | `/gamevault status` | Whether GameVault is up, its version and how many games it holds | Everyone | gamevault |
 | `/gamevault search`, `/gamevault recent` | Games by title; the games added last | Everyone | gamevault |
 | `/music picks` | The albums the bot picked for you, and what is left of this week's limit | Everyone (private reply) | music |
@@ -1165,6 +1166,58 @@ ESXI_SNAPSHOT_DAYS=7
 # Virtual machines not to watch, comma separated.
 ESXI_IGNORE_VMS=
 ```
+
+### Shutting the computer down
+
+`/pc shutdown` turns off the computer that `/wol` wakes. The bot asks
+GPTWOL, GPTWOL sends a packet to UDP port 9, and
+[Sleep-on-LAN](https://github.com/SR-G/sleep-on-lan) on the computer
+runs the shutdown command. The bot holds no password or key for the
+computer.
+
+GPTWOL's request is a toggle that would wake a computer that is off, so
+the bot reads the state again right before sending it. Nothing answers
+the packet; the bot checks the computer for up to 4 minutes and reports
+"Computer Off" or "Computer Still On". All messages of the command are
+removed: Cancel and an unanswered question (after 1 minute) at once, the
+outcome after 2 minutes.
+
+On Windows:
+
+1. Unpack Sleep-on-LAN's `windows_amd64` folder as
+   `C:\Tools\SleepOnLan` and save this next to `sol.exe` as `sol.json`:
+
+   ```json
+   {
+     "Listeners": ["UDP:9"],
+     "LogLevel": "INFO",
+     "Commands": [
+       {
+         "Operation": "shutdown",
+         "Command": "C:\\Windows\\System32\\shutdown.exe /s /f /t 60",
+         "Default": true
+       }
+     ]
+   }
+   ```
+
+   `/f` closes programs that would hold the shutdown up, without saving.
+   `/t 60` leaves a minute to stop it with `shutdown /a`. Without this
+   file Sleep-on-LAN also opens a web page on port 8009 that lets anyone
+   on the network put the computer to sleep.
+2. In PowerShell as administrator, allow the packet from the server only:
+
+   ```powershell
+   New-NetFirewallRule -DisplayName "Sleep-on-LAN" -Direction Inbound -Protocol UDP -LocalPort 9 -RemoteAddress <server address> -Action Allow
+   ```
+
+3. Start it with Windows, as in Sleep-on-LAN's README under "With the
+   Task Scheduler". Skip its step of running `sol.exe` by hand: the
+   firewall question it brings up makes a rule for every address, or
+   blocks the program when it is declined.
+
+The packet has no password. A device on the network that fakes the
+server's address can shut the computer down, and nothing else.
 
 ### Public services
 

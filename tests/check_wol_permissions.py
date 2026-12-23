@@ -40,12 +40,18 @@ class Inter:
         s.response = Response(); s.sent = []
         s.user = types.SimpleNamespace(id=uid, guild_permissions=types.SimpleNamespace(administrator=admin))
         s.followup = types.SimpleNamespace(send=s._fu)
-    async def _fu(s, msg=None, **k): assert s.response.done; s.sent.append(k.get('embed') or msg)
+    async def _fu(s, msg=None, **k):
+        assert s.response.done; s.sent.append(k.get('embed') or k.get('content') or msg)
+
+        async def delete(): removed.append(1)
+        return types.SimpleNamespace(delete=delete)
     async def edit_original_response(s, **k): s.sent.append(k.get('content'))
 
 
 import modules.wol.commands.wol as W
-calls = []
+calls = []; removed = []
+print('a /wol reply stays:', W.REPLY_SECONDS, 'seconds')
+W.REPLY_SECONDS = 0.05
 
 
 class FakeGPT:
@@ -64,8 +70,14 @@ cog = W.WOL(bot=None)
 print("/wol decorators:", [(t, k) for t, k in applied['wol'] if t == 'default_permissions'], "| takes arguments:", W.WOL.wol.__code__.co_varnames[:W.WOL.wol.__code__.co_argcount])
 for status, fail in (("asleep", None), ("awake", None), ("asleep", "status"), ("asleep", "send")):
     FakeGPT.status = status; FakeGPT.fail = fail; calls.clear(); i = Inter()
-    asyncio.run(cog.wol(i)); r = i.sent[-1]
-    print(f"  pc={status:6} fail={str(fail):6} -> gptwol calls={calls} reply={(r.title if hasattr(r, 'title') else r)!r}")
+    removed.clear()
+
+    async def run():
+        await cog.wol(i); early = len(removed)
+        await asyncio.sleep(0.2)
+        return early, len(removed), len(cog._removals)
+    gone = asyncio.run(run()); r = i.sent[-1]
+    print(f"  pc={status:6} fail={str(fail):6} -> gptwol calls={calls} reply={(r if isinstance(r, str) else r.title)!r} | removed at once, later, still waiting: {gone}")
 
 # ---- delete-files permission
 import modules.torrents.qbittorrent_service as QS

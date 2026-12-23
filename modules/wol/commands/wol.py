@@ -1,3 +1,5 @@
+import asyncio
+
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -5,6 +7,10 @@ from discord.ext import commands
 from config.settings import settings
 from modules.wol.gptwol_service import GPTWOLService
 from utils.logger import logger
+
+
+# Seconds a /wol reply stays in the channel.
+REPLY_SECONDS = 120
 
 
 class WOL(commands.Cog):
@@ -21,6 +27,33 @@ class WOL(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
         self.service = GPTWOLService()
+        # Keeps the running removals alive until they are done.
+        self._removals: set[asyncio.Task] = set()
+
+    async def _reply(
+        self,
+        interaction: discord.Interaction,
+        text: str | None = None,
+        embed: discord.Embed | None = None,
+    ) -> None:
+        """Answer the command, and remove the answer after REPLY_SECONDS."""
+        content = {"content": text} if embed is None else {"embed": embed}
+        message = await interaction.followup.send(**content, wait=True)
+
+        task = asyncio.create_task(self._remove_later(message))
+        self._removals.add(task)
+        task.add_done_callback(self._removals.discard)
+
+    @staticmethod
+    async def _remove_later(message) -> None:
+        await asyncio.sleep(REPLY_SECONDS)
+
+        try:
+            await message.delete()
+        except discord.NotFound:
+            pass
+        except discord.HTTPException as ex:
+            logger.warning("[WOL] Could not remove a /wol reply: %s", ex)
 
     @staticmethod
     def _embed(title: str, message: str) -> discord.Embed:
@@ -71,14 +104,16 @@ class WOL(commands.Cog):
                 ex,
             )
 
-            await interaction.followup.send(
+            await self._reply(
+                interaction,
                 "Unable to determine the computer's current status."
             )
             return
 
         # Do not call GPTWOL's toggle endpoint when the PC is already awake.
         if status == "awake":
-            await interaction.followup.send(
+            await self._reply(
+                interaction,
                 embed=self._embed(
                     "Computer Already Awake",
                     "The computer is already awake.",
@@ -105,12 +140,14 @@ class WOL(commands.Cog):
                 ex,
             )
 
-            await interaction.followup.send(
+            await self._reply(
+                interaction,
                 "Unable to send the Wake-on-LAN request through GPTWOL."
             )
             return
 
-        await interaction.followup.send(
+        await self._reply(
+            interaction,
             embed=self._embed(
                 "Wake-on-LAN Sent",
                 "The computer was asleep. A wake request has been sent.",

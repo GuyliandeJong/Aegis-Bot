@@ -1282,8 +1282,11 @@ EXPECTED = {
         "After outages: newt restarted 3×, failed 1×; missing failed 1×.",
     ],
     "check_wol_permissions.py": [
-        "reply='Wake-on-LAN Sent'",
-        "reply='Computer Already Awake'",
+        "a /wol reply stays: 120 seconds",
+        "reply='Wake-on-LAN Sent' | removed at once, later, still waiting: (0, 1, 0)",
+        "reply='Computer Already Awake' | removed at once, later, still waiting: (0, 1, 0)",
+        "reply=\"Unable to determine the computer's current status.\" | removed at once, later, still waiting: (0, 1, 0)",
+        "reply='Unable to send the Wake-on-LAN request through GPTWOL.' | removed at once, later, still waiting: (0, 1, 0)",
         "admin=False 'Delete files' confirm    -> ['send_message'] "
         "| qBittorrent delete calls: []",
     ],

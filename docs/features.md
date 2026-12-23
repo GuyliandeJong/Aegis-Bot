@@ -23,7 +23,7 @@ off, and its commands and alerts do not exist.
 | `/maintenance start`, `end`, `status` | Mutes all alerts except critical ones for 30 minutes to 24 hours, ends it early, shows what was muted | Administrators | general |
 | `/minecraft` | Minecraft servers: online or not, version, players and latency | Everyone (private reply) | minecraft |
 | `/wan` | Public IP address | Administrators | wan |
-| `/wol` | Wakes the configured computer, or reports that it is already awake | Administrators | wol |
+| `/wol` | Wakes the configured computer, or reports that it is already awake; the reply is removed after 2 minutes | Administrators | wol |
 | `/gamevault status` | Whether GameVault is up, its version and how many games it holds | Everyone | gamevault |
 | `/gamevault search`, `/gamevault recent` | Games by title; the games added last | Everyone | gamevault |
 | `/music picks` | The albums the bot picked for you, and what is left of this week's limit | Everyone (private reply) | music |

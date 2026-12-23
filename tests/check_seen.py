@@ -115,6 +115,12 @@ async def main():
         view = Own(timeout=0.1); view.message = old = await service.info(title="Offer", description="d", view=view)
         await asyncio.sleep(0.3); await press(state, old.id); print("own buttons timed out:", labels(old.id))
 
+        # A critical alert and its recovery: the alert changes, a short message follows.
+        down = await service.critical(title="WAN Lost", description="d", problem="wan"); before = set(POSTED)
+        await service.recovered(title="WAN Back", description="d", resolves="wan"); ping, = set(POSTED) - before
+        print("recovered:", POSTED[down.id]["embeds"][0]["title"], labels(down.id), "| short message:", POSTED[ping]["content"].replace(str(down.id), "<alert>"), labels(ping))
+        await press(state, ping); print("seen on the short message:", labels(ping), labels(down.id))
+
         # A restart: a new bot, and only the file knows the open messages.
         view = Own(); view.message = left = await service.info(title="Offer", description="d", view=view)
         plain = await service.critical(title="WAN", description="d"); await asyncio.sleep(0.05)

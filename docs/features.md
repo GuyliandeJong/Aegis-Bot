@@ -98,9 +98,10 @@ These stay:
   by itself, in any channel. The update overview of `/bot update` is one
   of these.
 - Everything in the alert channel (`ALERT_CHANNEL_ID`) and the channel for
-  downloads (`TORRENT_CHANNEL_ID`), replies to commands given there
-  included: they are the history. Give commands in another channel to
-  have the replies removed. Only a `/torrent info` panel still
+  downloads (`TORRENT_CHANNEL_ID`), replies to commands given there and
+  results opened with an alert's buttons included. Alerts go when you press
+  Seen (see "Alerts stay until you have seen them"); delete the others by
+  hand. Give commands in another channel to have the replies removed. Only a `/torrent info` panel still
   goes when its torrent is done (`TORRENT_INFO_REMOVE_WHEN_DONE`).
 - Torrent requests that wait for approval, were rejected or expired: the
   person who asked may read the answer much later.
@@ -1013,7 +1014,7 @@ their remaining write endurance drops to `SSD_LIFE_WARNING` percent
 
 ### Alerts stay until you have seen them
 
-Every message in the alert channel has a **Seen** button. An alert stays,
+Every alert and summary in the alert channel has a **Seen** button. An alert stays,
 however long you are away, until an administrator presses it; the message
 is then removed. The button also works after a restart and next to an
 alert's own buttons. The channel for downloads (`TORRENT_CHANNEL_ID`) has
@@ -1032,7 +1033,7 @@ its recovery are two messages.
 newest first, five per page: when, the text, and how long until the
 recovery. It includes alerts that were cleared with Seen, and those muted
 by maintenance or held by quiet hours. A recovery is shown with its alert;
-choose the level "recovered" to list recoveries by themselves. Alerts
+choose the level "recovered" or "success" to list recoveries by themselves. Alerts
 from before this command existed only have their title, and a long text
 is cut off.
 Only administrators can use it, in a private reply.

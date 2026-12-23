@@ -35,7 +35,7 @@ off, and its commands and alerts do not exist.
 | `/container` | Lists, inspects and controls Docker containers through Portainer: `list`, `info`, `logs`, `start`, `stop`, `restart`, `kill`, `remove` | Only the users in `PORTAINER_ALLOWED_USER_IDS` | containers |
 | `/status` | The bot's health at a glance: modules on and off, maintenance, alerts of the last 24 hours, failing or silent monitors | Administrators (private reply) | general |
 | `/alert test` | Posts a test alert of a chosen level to the alert channel | Administrators (private reply) | general |
-| `/alert history` | The alerts of the last 60 days, by level or search text | Administrators (private reply) | general |
+| `/alert history` | The problems and other alerts of the last 60 days, with filters and search | Administrators (private reply) | general |
 | `/bot restart`, `/bot update` | Restarts the bot's own container through Portainer; or fetches a branch on the server and restarts the bot with it, like `git try` (needs the host service), each after a confirmation | Users in `PORTAINER_ALLOWED_USER_IDS` (private reply) | containers |
 | `/ping`, `/hello` | Checks that the bot responds | Everyone | general |
 | `/help` | Lists the commands you can use, by area; `/help <command>` shows one command's options (autocomplete) | Everyone (private reply) | general |
@@ -1029,14 +1029,16 @@ either removes both. A recovery is posted as a new message when you had
 already pressed Seen on its alert. In the downloads channel an alert and
 its recovery are two messages.
 
-`/alert history [level] [search]` lists the alerts of the last 60 days,
-newest first, five per page: when, the text, and how long until the
-recovery. It includes alerts that were cleared with Seen, and those muted
-by maintenance or held by quiet hours. A recovery is shown with its alert;
-choose the level "recovered" or "success" to list recoveries by themselves. Alerts
-from before this command existed only have their title, and a long text
-is cut off.
-Only administrators can use it, in a private reply.
+`/alert history [show] [search]` lists the problems of the last 60 days in
+a private reply: one line each under the day it happened, with how long
+until the recovery, or "still open". A warning that became critical is one
+line, and the same alert several times a day is one line with a count. The
+first menu switches to what is still open, one level, downloads and other
+messages, or everything; the second opens an alert to read its full text.
+A search looks through everything unless you choose what to show. Alerts
+that were cleared with Seen, muted by maintenance or held by quiet hours
+are included. Alerts from before this command existed have no text, and
+their recovery is not linked to them. Administrators only.
 
 ### Test alerts, status and the health endpoint
 

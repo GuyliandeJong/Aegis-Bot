@@ -1,84 +1,184 @@
 """
-What /alert history shows: the alerts in the activity log, each problem
-with its recovery on one line.
+What /alert history shows: the alerts in the activity log as rows, one per
+problem and day.
+
+A row holds every alert ("step") it stands for: the warning and the
+critical alert of one problem, or the same alert ten times in a day.
 """
 
+import re
 import time
+from datetime import datetime
 
 from core import activity_log
 from utils.formatting import format_compact_duration
 
 
-MARKS = {"critical": "🔴", "warning": "🟠", "recovered": "🟢", "success": "✅", "info": "🔵"}
+MARKS = {"critical": "🔴", "warning": "🟠", "recovered": "🟢", "success": "🟢", "info": "🔵"}
+SEVERITY = {"critical": 2, "warning": 1}
 
-PER_PAGE = 5
+# What can be shown, in the order of the menu.
+FILTERS = {
+    "problems": "Problems",
+    "open": "Still open",
+    "critical": "Critical only",
+    "warning": "Warnings only",
+    "other": "Downloads, recoveries and info",
+    "all": "Everything",
+}
 
-# Five of these, with their titles, fit in one message.
-TEXT_LENGTH = 600
+PER_PAGE = 12
+DETAIL_LENGTH = 3900
 
 
-def entries(level: str = "", search: str = "", now: float | None = None) -> list[dict]:
-    """
-    The alerts of the last 60 days, newest first.
+def _day(moment: float) -> str:
+    return datetime.fromtimestamp(moment).strftime("%Y-%m-%d")
 
-    A recovery is part of the alert it ended ("recovered": its time), so
-    it is only listed by itself when that alert is not known or when
-    recoveries are asked for.
-    """
+
+def clean(title) -> str:
+    """A title without the emoji some start with: a row has its own mark."""
+    return re.sub(r"^[^\w\s\[(<\"'`*]+\s*", "", str(title or "")) or "Alert"
+
+
+def rows(show: str = "problems", search: str = "", now: float | None = None) -> list[dict]:
+    """The rows of the last 60 days, the newest first."""
     now = time.time() if now is None else now
-    found = []
-    still_open: dict[str, list[dict]] = {}
+    found: list[dict] = []
+    still_open: dict[str, dict] = {}
 
     for entry in activity_log.since(now - activity_log.KEEP_SECONDS):
-        if entry.get("kind") == "alert_dropped":
-            still_open.pop(entry.get("problem"), None)
+        problem = entry.get("problem")
+
+        if entry.get("kind") == "alert_dropped" and problem in still_open:
+            still_open.pop(problem)["open"] = False
 
         if entry.get("kind") != "alert":
             continue
 
-        entry = dict(entry)
-        ended = [alert for key in entry.get("resolves") or [] for alert in still_open.pop(key, [])]
+        ended = [still_open.pop(key) for key in entry.get("resolves") or [] if key in still_open]
 
-        for alert in ended:
-            alert["recovered"] = entry["time"]
+        for row in ended:
+            row["open"] = False
+            row["seconds"] = entry["time"] - row["start"]
+            row["steps"].append(entry)
 
-        entry["folded"] = bool(ended)
-        found.append(entry)
+        # A recovery is part of the row it ended.
+        if ended:
+            continue
 
-        if entry.get("problem"):
-            still_open.setdefault(entry["problem"], []).append(entry)
+        level = entry.get("level") or "info"
+
+        if problem in still_open:
+            row = still_open[problem]
+            row["steps"].append(entry)
+
+            if SEVERITY.get(level, 0) >= SEVERITY.get(row["level"], 0):
+                row.update(level=level, title=clean(entry.get("title")))
+
+            continue
+
+        row = {
+            "start": entry["time"], "level": level, "title": clean(entry.get("title")),
+            "steps": [entry], "open": bool(problem), "seconds": None, "times": 1,
+        }
+        found.append(row)
+
+        if problem:
+            still_open[problem] = row
+
+    merged: dict[tuple, dict] = {}
+
+    for row in reversed(found):
+        key = (_day(row["start"]), row["level"], row["title"])
+        first = merged.setdefault(key, row)
+
+        if first is not row:
+            first["times"] += 1
+            first["steps"] = row["steps"] + first["steps"]
+            first["open"] = first["open"] or row["open"]
 
     search = search.strip().casefold()
 
-    return [
-        entry
-        for entry in reversed(found)
-        if ((entry.get("level") or "info") == level if level else not entry["folded"])
-        and search in f"{entry.get('title')}\n{entry.get('text', '')}".casefold()
-    ]
+    return [row for row in merged.values() if _shown(row, show) and _matches(row, search)]
+
+
+def _shown(row: dict, show: str) -> bool:
+    if show == "all":
+        return True
+
+    if show == "open":
+        return row["open"]
+
+    if show in SEVERITY:
+        return row["level"] == show
+
+    return (row["level"] in SEVERITY) == (show == "problems")
+
+
+def _matches(row: dict, search: str) -> bool:
+    return not search or any(
+        search in f"{step.get('title')}\n{step.get('text', '')}".casefold() for step in row["steps"]
+    )
 
 
 def pages(found: list[dict]) -> int:
     return max(1, -(-len(found) // PER_PAGE))
 
 
+def on_page(found: list[dict], page: int) -> list[dict]:
+    return found[page * PER_PAGE:(page + 1) * PER_PAGE]
+
+
+def status(row: dict) -> str:
+    """How it ended; nothing when the alert has no recovery or it is not known."""
+    if row["open"]:
+        return "still open"
+
+    if row["seconds"] is not None:
+        return f"recovered after {format_compact_duration(row['seconds'])}"
+
+    return ""
+
+
 def describe(found: list[dict], page: int) -> str:
-    """One page as text."""
+    """One page: a line per row under the day it happened."""
+    lines = []
+    day = None
+
+    for row in on_page(found, page):
+        moment = int(row["start"])
+
+        if _day(moment) != day:
+            day = _day(moment)
+            lines.append(("\n" if lines else "") + f"**<t:{moment}:D>**")
+
+        line = f"{MARKS.get(row['level'], '🔵')} <t:{moment}:t> {row['title'][:100]}"
+
+        if row["times"] > 1:
+            line += f" **×{row['times']}**"
+
+        if status(row):
+            line += f" · {'**still open**' if row['open'] else status(row)}"
+
+        lines.append(line)
+
+    return "\n".join(lines) or "Nothing here in the last 60 days."
+
+
+def detail(row: dict) -> str:
+    """Everything one row stands for, the newest first."""
     blocks = []
+    length = 0
 
-    for entry in found[page * PER_PAGE:(page + 1) * PER_PAGE]:
-        moment = int(entry["time"])
-        line = f"{MARKS.get(entry.get('level'), '🔵')} **{str(entry.get('title'))[:120]}**\n<t:{moment}:f>"
+    for index, step in enumerate(reversed(row["steps"])):
+        text = str(step.get("text") or "No text was kept for this alert.").strip()
+        block = f"{MARKS.get(step.get('level'), '🔵')} **{clean(step.get('title'))[:150]}** · <t:{int(step['time'])}:f>\n{text}"
 
-        if entry.get("recovered"):
-            line += f" · recovered after {format_compact_duration(entry['recovered'] - moment)}"
+        if length + len(block) > DETAIL_LENGTH:
+            blocks.append(f"…and {len(row['steps']) - index} earlier.")
+            break
 
-        text = str(entry.get("text") or "").replace("\n\n", "\n").strip()
+        blocks.append(block)
+        length += len(block) + 2
 
-        if text:
-            text = text if len(text) <= TEXT_LENGTH else text[:TEXT_LENGTH - 1] + "…"
-            line += "\n" + "\n".join(f"> {part}" for part in text.splitlines())
-
-        blocks.append(line)
-
-    return "\n\n".join(blocks)[:4096] or "No alerts found."
+    return "\n\n".join(blocks)

@@ -103,6 +103,25 @@ async def main():
         print("  faker99:", faker["score"], faker["score_reason"], "| last:", ranked[-1]["uploader"] == "faker99")
         SM.TorrentSearchMixin.PREFERENCES_FILE = PREFS
 
+        print("\n== cancel ==")
+        for outcome in ("deleted", "already gone", "refused"):
+            calls = []
+
+            async def record(what, **k):
+                calls.append(what if not k else f"{what} {k}")
+
+            async def delete(outcome=outcome):
+                calls.append("delete")
+                answer = types.SimpleNamespace(status=404 if outcome == "already gone" else 500, reason="x")
+                if outcome != "deleted":
+                    raise (discord.NotFound if outcome == "already gone" else discord.HTTPException)(answer, "x")
+
+            view = SM.TorrentSearchView(owner_id=1, category="PC", results=ranked, torrent_cog=cog, query="Dune")
+            press = types.SimpleNamespace(user="u", response=types.SimpleNamespace(defer=lambda: record("defer")), delete_original_response=delete,
+                                          edit_original_response=lambda **k: record("edit", **k))
+            await view.cancel(press)
+            print(f"  {outcome}: {calls} | view stopped: {view.is_finished()}")
+
         print("\n== nothing to simplify ==")
         QUERIES.clear()
         await service.search("Dune")

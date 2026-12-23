@@ -477,7 +477,7 @@ class TorrentSearchView(ExpiringView):
         self,
         interaction,
     ):
-        """Cancel the search and remove its controls."""
+        """Cancel the search and remove its message."""
         logger.info(
             "[TorrentSearch] %s cancelled a torrent search.",
             interaction.user,
@@ -485,11 +485,24 @@ class TorrentSearchView(ExpiringView):
 
         self.stop()
 
-        await interaction.response.edit_message(
-            content="Torrent search cancelled.",
-            embed=None,
-            view=None,
-        )
+        # After deferring a button press, the "original response" is the
+        # message the button is on.
+        await interaction.response.defer()
+
+        try:
+            await interaction.delete_original_response()
+        except discord.NotFound:
+            pass
+        except discord.HTTPException as ex:
+            logger.warning(
+                "[TorrentSearch] Could not remove a cancelled search: %s",
+                ex,
+            )
+            await interaction.edit_original_response(
+                content="Torrent search cancelled.",
+                embed=None,
+                view=None,
+            )
 
     async def on_timeout(self):
         """Disable the picker once the interaction expires."""

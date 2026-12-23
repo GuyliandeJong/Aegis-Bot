@@ -8,7 +8,7 @@ off, and its commands and alerts do not exist.
 
 | Command | What it does | Who can use it | Module |
 |---|---|---|---|
-| `/torrent search` | Checks Jellyfin first (or the PC games folder for PC), then searches Jackett and adds the chosen result to qBittorrent; Music searches offer lossless releases only, FLAC first | Everyone | torrents |
+| `/torrent search` | Checks Jellyfin first (or the PC games folder for PC), then searches Jackett and adds the chosen result to qBittorrent; Cancel removes the message; Music searches offer lossless releases only, FLAC first | Everyone | torrents |
 | `/torrent add` | Adds a magnet link to qBittorrent | Everyone | torrents |
 | `/torrent list` | Lists torrents, with filter, sort and live refresh | Everyone | torrents |
 | `/torrent info` | Details and controls for one torrent | Everyone | torrents |

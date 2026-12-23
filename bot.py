@@ -15,7 +15,7 @@ from discord.ext import commands
 from config.settings import settings
 from core import modules, startup_check
 from core.monitor_manager import MonitorManager
-from utils import open_messages
+from utils import open_messages, replies
 from utils.logger import logger
 
 
@@ -77,13 +77,14 @@ def start_monitors():
 
 
 async def startup_tasks():
-    """Expire leftover buttons and check the services, once."""
+    """Check the services, expire leftover buttons and start removing old replies, once."""
     try:
         await startup_check.run(monitor_manager.notification_service)
     except Exception:
         logger.exception("Startup service check failed")
 
     try:
+        replies.start(bot)
         await open_messages.expire_all(bot)
     except Exception:
         logger.exception("Expiring old messages failed")
@@ -149,6 +150,7 @@ async def main():
     active.extend(state.module for state in states if state.enabled)
 
     run_setups()
+    replies.listen(bot)
 
     try:
         async with bot:

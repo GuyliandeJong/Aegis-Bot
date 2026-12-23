@@ -23,7 +23,7 @@ off, and its commands and alerts do not exist.
 | `/maintenance start`, `end`, `status` | Mutes all alerts except critical ones for 30 minutes to 24 hours, ends it early, shows what was muted | Administrators | general |
 | `/minecraft` | Minecraft servers: online or not, version, players and latency | Everyone (private reply) | minecraft |
 | `/wan` | Public IP address | Administrators | wan |
-| `/wol` | Wakes the configured computer, or reports that it is already awake; the reply is removed after 2 minutes | Administrators | wol |
+| `/wol` | Wakes the configured computer, or reports that it is already awake | Administrators | wol |
 | `/pc shutdown` | Shuts the configured computer down after a confirmation and reports whether it turned off; needs Sleep-on-LAN on the computer (see below) | Administrators | wol |
 | `/gamevault status` | Whether GameVault is up, its version and how many games it holds | Everyone | gamevault |
 | `/gamevault search`, `/gamevault recent` | Games by title; the games added last | Everyone | gamevault |
@@ -64,11 +64,9 @@ at once and keeps the panel for ten more minutes from the press; press it
 again to go on. Only the person who opened the panel can press it.
 
 When the torrent finishes, the panel is deleted, so the channel does not keep a
-"Seeding" panel for every download ("Torrent Completed" is the record). The
-torrent monitor does it, so it works for a download that took hours, long after
-the panel stopped answering, and it survives a restart of the bot. A panel
-opened for a torrent that was already done is never deleted, because somebody
-is reading it. `TORRENT_INFO_REMOVE_WHEN_DONE=false` keeps every panel.
+"Seeding" panel for every download ("Torrent Completed" is the record). A
+panel whose buttons expired before that goes 2 minutes later (see "Replies
+remove themselves"). `TORRENT_INFO_REMOVE_WHEN_DONE=false` keeps every panel.
 
 **A channel for the download messages.** `TORRENT_CHANNEL_ID` (the id of a
 channel the bot can post in, copied like `ALERT_CHANNEL_ID`) sends the messages
@@ -79,6 +77,33 @@ qBittorrent-unreachable alerts and every other alert stay in the alert
 channel. The replies to your own commands stay where you typed them. An id that
 is not found falls back to the alert channel, with a warning in the log.
 Held-back messages of the quiet hours are summarised in the alert channel.
+
+### Replies remove themselves
+
+The channel you give commands in stays empty: a reply is deleted 2
+minutes after it was last changed (`COMMAND_REPLY_MINUTES`; `0` keeps
+every reply). This covers every command, and messages that buttons post
+in public.
+
+A reply that is in use stays until it no longer is, and the 2 minutes
+start then: its buttons still work, a Jellyfin download reports its
+progress in it, or the command or button press is still being worked on. The panel of
+`/torrent info` therefore goes 2 minutes after its buttons expire;
+**Refresh** keeps it for another 10 minutes.
+
+These stay:
+
+- Alerts, summaries, packing progress and everything else the bot posts
+  by itself, in any channel.
+- Torrent requests that wait for approval, were rejected or expired: the
+  person who asked may read the answer much later.
+- The note on a Jellyfin download that a restart cut off.
+- Torrent panels, with `TORRENT_INFO_REMOVE_WHEN_DONE=false`.
+
+Public replies are also removed after a restart. Private ones ("Only you
+can see this") can only be deleted within 15 minutes of the command and
+not after a restart; one that is missed goes away when you dismiss it or
+restart Discord.
 
 ## Torrent search and Jellyfin
 
@@ -1178,9 +1203,8 @@ computer.
 GPTWOL's request is a toggle that would wake a computer that is off, so
 the bot reads the state again right before sending it. Nothing answers
 the packet; the bot checks the computer for up to 4 minutes and reports
-"Computer Off" or "Computer Still On". All messages of the command are
-removed: Cancel and an unanswered question (after 1 minute) at once, the
-outcome after 2 minutes.
+"Computer Off" or "Computer Still On". Cancel removes the question at
+once, and so does not answering it for a minute.
 
 On Windows:
 

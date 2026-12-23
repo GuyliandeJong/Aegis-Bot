@@ -18,7 +18,7 @@ from config.settings import settings
 from utils.logger import logger
 from utils.open_messages import ExpiringView
 from utils.permissions import is_admin
-from utils import env
+from utils import env, replies
 
 
 def approval_required() -> bool:
@@ -107,6 +107,8 @@ class ApprovalView(ExpiringView):
             self.requester,
         )
 
+        replies.release(self.message)
+
         # The normal add, on behalf of the requester: they are
         # mentioned when it completes and own its controls.
         await self.cog._add(
@@ -155,6 +157,7 @@ class ApprovalView(ExpiringView):
             return
 
         self.stop()
+        replies.release(self.message)
 
         await interaction.response.edit_message(
             embed=_embed(
@@ -175,6 +178,10 @@ async def ask_approval(cog, interaction: discord.Interaction, category: str, sou
         embed=view.embed(),
         view=view,
     )
+
+    # The requester may read the answer much later, so a request that is
+    # waiting, rejected or expired stays in the channel.
+    replies.keep(view.message)
 
     logger.info(
         "[Approval] %s asked for '%s' (%s).",

@@ -45,6 +45,7 @@ from utils.embed_models import EmbedField
 from utils.embeds import create_embed
 from utils.formatting import format_bytes
 from utils.logger import logger
+from utils.open_messages import ExpiringView
 from utils import env
 from utils.permissions import is_admin
 
@@ -230,7 +231,7 @@ def versions_report(rows: list[dict], games_dir: str, total: int) -> str:
     return "\n".join(out).rstrip()
 
 
-class PackingView(discord.ui.View):
+class PackingView(ExpiringView):
     """The button under /gamevault packing while the packing window is closed."""
 
     def __init__(self):
@@ -260,7 +261,7 @@ class PackingView(discord.ui.View):
         )
 
 
-class BacklogView(discord.ui.View):
+class BacklogView(ExpiringView):
     """The confirmation under /gamevault backlog."""
 
     def __init__(self, jobs: list[tuple[dict, str, str]]):

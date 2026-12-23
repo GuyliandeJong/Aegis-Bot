@@ -16,9 +16,8 @@ from discord.ext import commands
 
 from config.settings import settings
 from core import activity_log
-from modules.wol import cleanup
 from modules.wol.gptwol_service import GPTWOLService
-from utils import theme
+from utils import replies, theme
 from utils.logger import logger
 from utils.open_messages import ExpiringView
 
@@ -128,10 +127,10 @@ class ShutdownView(ExpiringView):
     async def _cancel(self, interaction: discord.Interaction) -> None:
         self.stop()
         await interaction.response.defer()
-        await cleanup.delete(self.message)
+        await replies.delete(self.message)
 
     async def on_timeout(self) -> None:
-        await cleanup.delete(self.message)
+        await replies.delete(self.message)
 
     async def _confirm(self, interaction: discord.Interaction) -> None:
         self.stop()
@@ -153,7 +152,6 @@ class ShutdownView(ExpiringView):
         outcome = await shut_down(self.service, show)
         logger.info("[WOL] Shutdown of %s: %s.", settings.GPTWOL_TARGET_NAME, outcome.title)
         await show(outcome)
-        cleanup.remove_later(self.message)
 
 
 class PC(commands.Cog):
@@ -182,19 +180,14 @@ class PC(commands.Cog):
             status = await _status(self.service)
         except Exception as ex:
             logger.exception("[WOL] Failed to check computer status before shutdown: %s", ex)
-            cleanup.remove_later(
-                await interaction.followup.send(
-                    "Unable to determine the computer's current status.", wait=True
-                )
+            await interaction.followup.send(
+                "Unable to determine the computer's current status."
             )
             return
 
         if status != "awake":
-            cleanup.remove_later(
-                await interaction.followup.send(
-                    embed=_embed("Computer Already Off", "The computer is already off."),
-                    wait=True,
-                )
+            await interaction.followup.send(
+                embed=_embed("Computer Already Off", "The computer is already off."),
             )
             return
 

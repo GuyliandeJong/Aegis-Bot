@@ -14,6 +14,8 @@ a restart and are not recorded.
 
 import asyncio
 import json
+import weakref
+from collections import Counter
 
 import discord
 
@@ -32,6 +34,12 @@ RESTART_NOTE = (
 )
 
 _open: dict[str, dict] | None = None
+
+# Every ExpiringView that still exists.
+_views: weakref.WeakSet = weakref.WeakSet()
+
+# Messages with a button press that is still being worked on.
+_pressed: Counter = Counter()
 
 
 def _load() -> dict[str, dict]:
@@ -150,6 +158,40 @@ def forget(message, owner: str = "") -> None:
     _save()
 
 
+def in_use(message_id: int) -> bool:
+    """Whether buttons or progress in this message still depend on the bot."""
+    if str(message_id) in _load() or _pressed[message_id] > 0:
+        return True
+
+    return any(
+        not view.is_finished()
+        and message_id in (view.reply_id, getattr(view.message, "id", None))
+        for view in list(_views)
+    )
+
+
+def has_own_note(message_id: int) -> bool:
+    """Whether the restart note of this message says more than "run it again"."""
+    entry = _load().get(str(message_id))
+    return entry is not None and entry.get("note", RESTART_NOTE) != RESTART_NOTE
+
+
+def attach(message) -> None:
+    """
+    Link a reply to the view it shows. Not every command sets view.message,
+    so the view is found by the ids of its buttons.
+    """
+    shown = {
+        getattr(item, "custom_id", None)
+        for row in message.components
+        for item in getattr(row, "children", [])
+    } - {None}
+
+    for view in list(_views):
+        if shown & {getattr(item, "custom_id", None) for item in view.children}:
+            view.reply_id = message.id
+
+
 async def expire_all(bot) -> None:
     """
     Edit every message left over from before the restart.
@@ -221,6 +263,32 @@ class ExpiringView(discord.ui.View):
     _message = None
 
     restart_note = RESTART_NOTE
+
+    # The reply that shows this view, see attach().
+    reply_id = None
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _views.add(self)
+
+    async def _scheduled_task(self, item, interaction):
+        """
+        Run a button press; its message counts as used until that is done.
+
+        Most views stop at the press and then work on, a search for
+        minutes. This is discord.py's own method around a press:
+        tests/check_replies.py notices when an update changes it.
+        """
+        message_id = getattr(interaction.message, "id", None)
+        _pressed[message_id] += 1
+
+        try:
+            return await super()._scheduled_task(item, interaction)
+        finally:
+            _pressed[message_id] -= 1
+
+            if _pressed[message_id] <= 0:
+                del _pressed[message_id]
 
     @property
     def message(self):

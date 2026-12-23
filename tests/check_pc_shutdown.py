@@ -1,4 +1,4 @@
-"""/pc shutdown against a local fake GPTWOL: the confirmation and who may answer it, no request to a computer that is off (it would wake), the outcome read from the computer, and every message removed afterwards."""
+"""/pc shutdown against a local fake GPTWOL: the confirmation and who may answer it, no request to a computer that is off (it would wake), and the outcome read from the computer."""
 import asyncio
 import logging
 import sys
@@ -16,8 +16,8 @@ c = types.ModuleType("config.settings"); c.settings = types.SimpleNamespace(
 import isolate  # state files go to a temporary folder
 import modules.wol.commands.pc as P
 
-print("defaults: confirm", P.CONFIRM_SECONDS, "| watch", P.WATCH_SECONDS, "| reply", P.cleanup.REPLY_SECONDS)
-P.CHECK_SECONDS = 0.02; P.WATCH_SECONDS = 0.4; P.cleanup.REPLY_SECONDS = 0.05
+print("defaults: confirm", P.CONFIRM_SECONDS, "| watch", P.WATCH_SECONDS)
+P.CHECK_SECONDS = 0.02; P.WATCH_SECONDS = 0.4
 STATES = []  # the next answers; the last one repeats
 SENT = []
 
@@ -32,7 +32,7 @@ async def toggle(request):
 
 
 class Message:
-    deleted = False
+    deleted = False; id = 5
     async def delete(s): s.deleted = True
 
 
@@ -62,8 +62,8 @@ async def main():
 
     try:
         for name, states in (("already off", ["asleep"]), ("status fails", ["error"])):
-            i = await ask(*states); await asyncio.sleep(0.15)
-            print(f"{name}: {i.shown} | asked: {i.view is not None} | sent: {SENT} | removed: {i.message.deleted}")
+            i = await ask(*states);
+            print(f"{name}: {i.shown} | asked: {i.view is not None} | sent: {SENT}")
 
         i = await ask("awake")
         other = Interaction(uid=2)
@@ -80,9 +80,7 @@ async def main():
                              ("GPTWOL fails", ["awake", "error"])):
             i = await ask(*states); press = Interaction()
             await button(i.view, "Shut down").callback(press)
-            kept = not i.message.deleted
-            await asyncio.sleep(0.15)
-            print(f"{name}: {press.shown} | sent: {len(SENT)} | kept, then removed: {kept}, {i.message.deleted}")
+            print(f"{name}: {press.shown} | sent: {len(SENT)}")
     finally:
         await runner.cleanup()
 

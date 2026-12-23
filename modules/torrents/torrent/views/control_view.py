@@ -8,7 +8,7 @@ import discord
 from modules.torrents import torrent_panels
 from modules.torrents.qbittorrent_service import QBittorrentService
 from utils.logger import logger
-from utils import env
+from utils import env, replies
 from utils.open_messages import ExpiringView
 
 from .delete_view import TorrentDeleteConfirmationView
@@ -54,8 +54,8 @@ class TorrentControlView(ExpiringView):
             }
 
         # A panel opened for a torrent that is still downloading goes away
-        # when the torrent is done; one opened for a finished torrent stays,
-        # because somebody is reading it.
+        # when the torrent is done; one opened for a finished torrent stays
+        # until its buttons expire, because somebody is reading it.
         self.was_downloading = not self._is_completed(self.torrent)
 
         self.message: discord.Message | None = None
@@ -177,6 +177,9 @@ class TorrentControlView(ExpiringView):
         # monitor when the torrent is done, even after this view timed out.
         if self.was_downloading and self.message is not None:
             torrent_panels.remember(self.torrent.get("hash"), self.message)
+
+        if not torrent_panels.enabled():
+            replies.keep(self.message)
 
         if (
             self.refresh_task is None

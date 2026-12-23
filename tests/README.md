@@ -38,7 +38,7 @@ not that Discord or another person's Jellyfin behaves as assumed.
 | `check_torrent_controls.py` | Admin approval off and on (approve, reject, cancel, who may press what), `/torrent speed` | Fake qBittorrent and Discord objects |
 | `check_torrent_extras.py` | `/torrent info` name matching, the watchlist (button, store, twice-daily check, notification, a title staying until it is downloaded, strict title matching), `/torrent cleanup` with paging, the free-space warning | Fake qBittorrent, Jackett results and channels |
 | `check_wol_permissions.py` | `/wol`, and who may delete files | Fake Discord objects |
-| `check_pc_shutdown.py` | `/pc shutdown`: the confirmation and who may answer it, no request to a computer that is off, the outcome read from the computer (off, one missed answer, still on), GPTWOL failing, every message removed afterwards | Local fake GPTWOL |
+| `check_pc_shutdown.py` | `/pc shutdown`: the confirmation and who may answer it, no request to a computer that is off, the outcome read from the computer (off, one missed answer, still on), GPTWOL failing | Local fake GPTWOL |
 | `check_download.py` | Downloading a file: success, refusal, cut-off, no space, retry, a second download queued | Fake HTTP, real temp files |
 | `check_series_flow.py` | Season picker to files on disk | Real discord.py and aiohttp, local fake Jellyfin |
 | `check_backup.py` | `scripts/backup.sh`: archive contents and excludes, stopping and restarting containers, local and remote retention, failures, the status file; the summary's Backup line | Fake `docker`, `rclone` and `curl`, real `tar` on temporary folders |
@@ -55,6 +55,7 @@ not that Discord or another person's Jellyfin behaves as assumed.
 | `check_uptime.py` | Public service checks: 4xx is up, 5xx/timeout/refused/expired certificate is down, alert after two failures, back up with duration, certificate warning and critical once, renewal, restarts, feature off | Local HTTP and HTTPS servers with test certificates in `tests/certs/` (test CA, keys committed on purpose), moved clock |
 | `check_fluxer.py` | Alerts mirrored to a Fluxer webhook: off when not set, the embed per level, readable timestamps and mentions, limits, slow or failing Fluxer not delaying Discord, limited logging | Local fake Fluxer webhook |
 | `check_expiry.py` | Messages disabling their buttons after the timeout | Local fake Discord API |
+| `check_replies.py` | Replies to commands remove themselves: public and private, still thinking, buttons live, a command or press still working, kept ones, expired token, a restart, switched off | Local fake Discord API |
 | `check_help.py` | `/help`: which commands an administrator, a member and a `/container` user see, the grouping, one command in detail, autocomplete, embed limits on a large tree | Fake command tree of real discord.py objects |
 | `check_private_replies.py` | `/wan`, `/server`, `/idrac` and `/network` reply only to the person who ran them | Reads the source; runs nothing |
 | `check_jellyfin_extras.py` | Episode comparison, matching series between libraries, quality and the better-copy note, the daily new-content alert and its picker, the download queue | Two local fake Jellyfin servers, fake channel and clock |

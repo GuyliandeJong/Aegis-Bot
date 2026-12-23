@@ -3,7 +3,6 @@ from discord import app_commands
 from discord.ext import commands
 
 from config.settings import settings
-from modules.wol import cleanup
 from modules.wol.gptwol_service import GPTWOLService
 from utils.logger import logger
 
@@ -22,17 +21,6 @@ class WOL(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
         self.service = GPTWOLService()
-
-    async def _reply(
-        self,
-        interaction: discord.Interaction,
-        text: str | None = None,
-        embed: discord.Embed | None = None,
-    ) -> None:
-        """Answer the command, and remove the answer after a while."""
-        content = {"content": text} if embed is None else {"embed": embed}
-        message = await interaction.followup.send(**content, wait=True)
-        cleanup.remove_later(message)
 
     @staticmethod
     def _embed(title: str, message: str) -> discord.Embed:
@@ -83,16 +71,14 @@ class WOL(commands.Cog):
                 ex,
             )
 
-            await self._reply(
-                interaction,
+            await interaction.followup.send(
                 "Unable to determine the computer's current status."
             )
             return
 
         # Do not call GPTWOL's toggle endpoint when the PC is already awake.
         if status == "awake":
-            await self._reply(
-                interaction,
+            await interaction.followup.send(
                 embed=self._embed(
                     "Computer Already Awake",
                     "The computer is already awake.",
@@ -119,14 +105,12 @@ class WOL(commands.Cog):
                 ex,
             )
 
-            await self._reply(
-                interaction,
+            await interaction.followup.send(
                 "Unable to send the Wake-on-LAN request through GPTWOL."
             )
             return
 
-        await self._reply(
-            interaction,
+        await interaction.followup.send(
             embed=self._embed(
                 "Wake-on-LAN Sent",
                 "The computer was asleep. A wake request has been sent.",

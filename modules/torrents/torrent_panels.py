@@ -6,7 +6,8 @@ A panel is a view that stops answering after a few minutes, so it cannot
 notice the end of a long download itself. The torrent monitor does: it calls
 remove() with the torrent's hash, and the panels of that torrent go away. The
 "Torrent Completed" message says the rest. A panel opened for a torrent that
-was already done is never recorded, because somebody is reading it.
+was already done is not recorded: utils/replies.py removes it once its
+buttons have expired.
 `TORRENT_INFO_REMOVE_WHEN_DONE=false` keeps every panel.
 """
 

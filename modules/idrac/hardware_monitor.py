@@ -3,6 +3,7 @@
 import json
 
 from config.paths import DATA_DIR
+from core import open_alerts
 from core.base_monitor import BaseMonitor
 from modules.idrac.hardware_service import HardwareService
 from utils.logger import logger
@@ -80,6 +81,7 @@ class HardwareMonitor(BaseMonitor):
 
             previous = self.state.pop(name)
             changed = True
+            open_alerts.close(f"hardware:{name}")
 
             await self.notification_service.warning(
                 title=f"Hardware Missing — {name}",
@@ -116,15 +118,18 @@ class HardwareMonitor(BaseMonitor):
         if current.lower() == "ok":
             await self.notification_service.recovered(
                 title=f"{kind} Recovered — {name}",
+                resolves=f"hardware:{name}",
                 description=description,
             )
         elif current.lower() == "critical":
             await self.notification_service.critical(
                 title=f"{kind} Failure — {name}",
+                problem=f"hardware:{name}",
                 description=description,
             )
         else:
             await self.notification_service.warning(
                 title=f"{kind} Warning — {name}",
+                problem=f"hardware:{name}",
                 description=description,
             )

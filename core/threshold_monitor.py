@@ -149,6 +149,7 @@ class ThresholdMonitor(BaseMonitor):
 
             await self.notification_service.critical(
                 title=f"{label} Usage Critical",
+                problem=f"usage:{label}",
                 description=(
                     f"{label} usage has remained critically high "
                     f"for {critical_duration // 60} minutes.\n\n"
@@ -220,6 +221,7 @@ class ThresholdMonitor(BaseMonitor):
 
             await self.notification_service.warning(
                 title=f"{label} Usage High",
+                problem=f"usage:{label}",
                 description=(
                     f"{label} usage has remained high "
                     f"for {warning_duration // 60} minutes.\n\n"
@@ -306,6 +308,7 @@ class ThresholdMonitor(BaseMonitor):
         if current_status == "critical":
             await self.notification_service.warning(
                 title=f"{label} Usage Recovered",
+                problem=f"usage:{label}",
                 description=(
                     f"{label} usage has recovered from critical levels.\n\n"
                     f"**Current Usage**\n"
@@ -320,6 +323,7 @@ class ThresholdMonitor(BaseMonitor):
         else:
             await self.notification_service.success(
                 title=f"{label} Usage Normal",
+                resolves=f"usage:{label}",
                 description=(
                     f"{label} usage has returned to normal levels.\n\n"
                     f"**Current Usage**\n"

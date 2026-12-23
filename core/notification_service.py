@@ -1,10 +1,12 @@
 import os
+import time
 
 import discord
 
 from config.settings import settings
-from core import activity_log, maintenance, quiet_hours
+from core import activity_log, maintenance, open_alerts, quiet_hours
 from utils import seen, theme
+from utils.formatting import format_compact_duration
 from utils.logger import logger
 
 
@@ -66,6 +68,96 @@ class NotificationService:
 
         return self.bot.get_channel(settings.ALERT_CHANNEL_ID)
 
+    def _mirror(self, title, description, color, fields) -> None:
+        for mirror in MIRRORS:
+            try:
+                mirror(title, description, color, fields, bot=self.bot)
+            except Exception:
+                logger.exception("[NotificationService] Alert mirror failed.")
+
+    @staticmethod
+    def _embed(title, description, color, fields=None) -> discord.Embed:
+        embed = discord.Embed(title=title, description=description, color=color)
+
+        for name, value, inline in fields or []:
+            embed.add_field(name=name, value=value, inline=inline)
+
+        embed.timestamp = discord.utils.utcnow()
+        embed.set_footer(text="Aegis-Bot")
+
+        return embed
+
+    async def _delete(self, channel, message_id: int) -> None:
+        """Remove an alert that another message replaces; one that stays is no problem."""
+        try:
+            await channel.get_partial_message(message_id).delete()
+        except Exception as ex:
+            logger.info("[NotificationService] Could not remove a replaced alert: %s", type(ex).__name__)
+
+    async def _recover(self, channel, title, description, color, fields, resolves, content, held):
+        """
+        Change the alert about these problems into its recovery.
+
+        Returns the message, or None when no alert is shown any more (Seen
+        was pressed) or it could not be changed; the recovery is then
+        posted like any other alert. An edit notifies nobody, so after a
+        critical alert a short message follows, unless `held` (a function
+        taking the title) keeps it for the summary.
+        """
+        known = [entry for entry in map(open_alerts.get, resolves) if entry]
+        shown = [e for e in known if e.get("message") and e.get("channel") == channel.id]
+
+        if not shown:
+            return None
+
+        alert = max(shown, key=lambda entry: entry["message"])
+        embed = self._embed(title, self._after(known) + description, color, fields)
+        since = min(entry["since"] for entry in known)
+        embed.add_field(
+            name="The alert",
+            value=f"**{alert['title'][:200]}** · <t:{since}:f>\n{alert['text'][:750]}",
+            inline=False,
+        )
+
+        try:
+            message = channel.get_partial_message(alert["message"])
+            await message.edit(embed=embed)
+        except Exception as ex:
+            logger.info("[NotificationService] Could not change an alert, posting the recovery: %s", type(ex).__name__)
+            return None
+
+        self._mirror(title, description, color, fields)
+
+        for entry in shown:
+            if entry is not alert:
+                await self._delete(channel, entry["message"])
+
+        if any(entry["critical"] for entry in known):
+            if held:
+                held(title)
+            else:
+                try:
+                    ping = await channel.send(
+                        content=f"{content + ' ' if content else ''}**{title}**: {message.jump_url}",
+                        allowed_mentions=discord.AllowedMentions(users=True),
+                        view=seen.only(channel.id),
+                    )
+                    open_alerts.link(message.id, ping.id)
+                except Exception as ex:
+                    logger.warning("[NotificationService] Could not announce a recovery: %s", ex)
+
+        return message
+
+    @staticmethod
+    def _after(entries: list[dict]) -> str:
+        """How long after its alert a recovery came, as the first line of the recovery."""
+        if not entries:
+            return ""
+
+        seconds = time.time() - min(entry["since"] for entry in entries)
+
+        return f"Recovered {format_compact_duration(seconds)} after the alert.\n\n"
+
     async def _post(
         self,
         title: str,
@@ -95,12 +187,7 @@ class NotificationService:
         a mirror also gets alerts Discord misses.
         """
 
-        for mirror in MIRRORS:
-            try:
-                mirror(title, description, color, fields, bot=self.bot)
-            except Exception:
-                logger.exception("[NotificationService] Alert mirror failed.")
-
+        self._mirror(title, description, color, fields)
         channel = self._channel()
 
         if channel is None:
@@ -109,26 +196,7 @@ class NotificationService:
             )
             return
 
-        embed = discord.Embed(
-            title=title,
-            description=description,
-            color=color,
-        )
-
-        if fields:
-            for name, value, inline in fields:
-                embed.add_field(
-                    name=name,
-                    value=value,
-                    inline=inline,
-                )
-
-        embed.timestamp = discord.utils.utcnow()
-
-        embed.set_footer(
-            text="Aegis-Bot"
-        )
-
+        embed = self._embed(title, description, color, fields)
         allowed = discord.AllowedMentions(users=True)
         target = channel
 
@@ -187,9 +255,18 @@ class NotificationService:
         exempt: bool = False,
         view: discord.ui.View | None = None,
         thread_name: str | None = None,
+        problem: str | None = None,
+        resolves: str | tuple[str, ...] = (),
     ):
         """
         Send a formatted notification to the configured alert channel.
+
+        `problem` names what a later recovery will be about, for example
+        "container:jellyfin"; the recovery passes the same key as
+        `resolves`. In the alert channel a problem then has one message:
+        the recovery changes it (see _recover), and another alert about a
+        problem that is still open replaces it. Only pass `problem` when
+        there is a recovery for it. Other channels get every message.
 
         During maintenance, levels in maintenance.MUTED_LEVELS are not
         posted (unless `exempt`) but still recorded in the activity
@@ -207,58 +284,67 @@ class NotificationService:
         # The same for quiet hours that ended.
         await self.flush_quiet_hours()
 
-        if maintenance.active():
-            if level in maintenance.MUTED_LEVELS and not exempt:
-                maintenance.mute(level, title)
-                activity_log.record("alert", level=level, title=title)
+        resolves = (resolves,) if isinstance(resolves, str) else tuple(resolves)
+        channel = self._channel()
+        paired = seen.in_alert_channel(getattr(channel, "id", None))
+        shown_title = title
+        hold = None
 
-                logger.info(
-                    "[NotificationService] Muted during maintenance: %s",
-                    title,
-                )
+        if not exempt and level in maintenance.MUTED_LEVELS:
+            # Quiet hours hold the same levels; maintenance comes first.
+            if maintenance.active():
+                hold = maintenance.mute
+                reason = "Muted during maintenance"
+            elif quiet_hours.active():
+                hold = quiet_hours.hold
+                reason = "Held for the quiet hours summary"
+        elif level == "critical" and maintenance.active():
+            shown_title = f"{title} (during maintenance)"
+
+        text = "\n\n".join([description, *(f"**{name}**\n{value}" for name, value, _ in fields or [])])
+        message = None
+
+        if paired and resolves:
+            message = await self._recover(
+                channel, title, description, color, fields, resolves, content,
+                held=(lambda held_title: hold(level, held_title)) if hold else None,
+            )
+
+        if message is None and hold:
+            hold(level, title)
+            logger.info("[NotificationService] %s: %s", reason, title)
+        elif message is None:
+            known = [entry for entry in map(open_alerts.get, resolves) if entry] if paired else []
+            message = await self._post(
+                title=shown_title,
+                description=self._after(known) + description,
+                color=color,
+                fields=fields,
+                content=content,
+                view=view,
+                thread_name=thread_name,
+            )
+
+            if message is None:
                 return
 
-            if level == "critical":
-                shown_title = f"{title} (during maintenance)"
-            else:
-                shown_title = title
+            logger.info("[NotificationService] Sent notification: %s", title)
         else:
-            shown_title = title
-
-            # Quiet hours hold the same levels, except scheduled reports.
-            if (
-                quiet_hours.active()
-                and level in maintenance.MUTED_LEVELS
-                and not exempt
-            ):
-                quiet_hours.hold(level, title)
-                activity_log.record("alert", level=level, title=title)
-
-                logger.info(
-                    "[NotificationService] Held for the quiet hours summary: %s",
-                    title,
-                )
-                return
-
-        message = await self._post(
-            title=shown_title,
-            description=description,
-            color=color,
-            fields=fields,
-            content=content,
-            view=view,
-            thread_name=thread_name,
-        )
-
-        if message is None:
-            return
-
-        logger.info(
-            "[NotificationService] Sent notification: %s",
-            title,
-        )
+            logger.info("[NotificationService] Changed the alert into: %s", title)
 
         activity_log.record("alert", level=level, title=title)
+
+        if paired and resolves:
+            open_alerts.close(*resolves)
+
+        if paired and problem:
+            before = open_alerts.get(problem) or {}
+            message_id = getattr(message, "id", None)
+            open_alerts.opened(problem, level, title, text[:750], message_id, channel.id)
+
+            # The newer alert says more; the old one would never change.
+            if message_id and before.get("message") and before.get("channel") == channel.id:
+                await self._delete(channel, before["message"])
 
         return message
 
@@ -465,6 +551,7 @@ class NotificationService:
         content: str | None = None,
         exempt: bool = False,
         view: discord.ui.View | None = None,
+        problem: str | None = None,
     ):
         """
         Send a warning notification, optionally with buttons.
@@ -480,6 +567,7 @@ class NotificationService:
             fields=fields,
             content=content,
             level="warning",
+            problem=problem,
             exempt=exempt,
             view=view,
         )
@@ -491,6 +579,7 @@ class NotificationService:
         *,
         fields: list[tuple[str, str, bool]] | None = None,
         content: str | None = None,
+        problem: str | None = None,
     ):
         """Send a critical notification."""
 
@@ -501,6 +590,7 @@ class NotificationService:
             fields=fields,
             content=content,
             level="critical",
+            problem=problem,
         )
 
     async def recovered(
@@ -510,6 +600,7 @@ class NotificationService:
         *,
         fields: list[tuple[str, str, bool]] | None = None,
         content: str | None = None,
+        resolves: str | tuple[str, ...] = (),
     ):
         """Send a recovery notification."""
 
@@ -520,6 +611,7 @@ class NotificationService:
             fields=fields,
             content=content,
             level="recovered",
+            resolves=resolves,
         )
 
     async def success(
@@ -529,6 +621,7 @@ class NotificationService:
         *,
         fields: list[tuple[str, str, bool]] | None = None,
         content: str | None = None,
+        resolves: str | tuple[str, ...] = (),
     ):
         """Send a successful-operation notification."""
 
@@ -539,4 +632,5 @@ class NotificationService:
             fields=fields,
             content=content,
             level="success",
+            resolves=resolves,
         )

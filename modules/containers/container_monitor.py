@@ -4,6 +4,7 @@ import json
 import os
 
 from config.paths import DATA_DIR
+from core import open_alerts
 from core.base_monitor import BaseMonitor
 from modules.containers.portainer_service import PortainerError, PortainerService
 from utils.logger import logger
@@ -131,6 +132,7 @@ class ContainerMonitor(BaseMonitor):
 
             if name.lower() in ignored:
                 known.pop(name, None)
+                open_alerts.close(f"container:{name}")
                 continue
 
             current = _problem(container)
@@ -144,6 +146,7 @@ class ContainerMonitor(BaseMonitor):
                 if previous is not None:
                     await self.notification_service.recovered(
                         title=f"Container Recovered — {name}",
+                        resolves=f"container:{name}",
                         description=f"**{name}** is running normally again.\n\n`{container['status']}`",
                     )
                 continue
@@ -167,6 +170,7 @@ class ContainerMonitor(BaseMonitor):
             send = self.notification_service.critical if current == "crashed" else self.notification_service.warning
             await send(
                 title=f"{self.TITLES[current]} — {name}",
+                problem=f"container:{name}",
                 description=details + f"\n\nCheck it with `/container logs {name}`.",
             )
 
@@ -174,6 +178,7 @@ class ContainerMonitor(BaseMonitor):
         for name in list(known):
             if name not in seen:
                 known.pop(name)
+                open_alerts.close(f"container:{name}")
 
         self.state["started"] = True
         self.save_state()

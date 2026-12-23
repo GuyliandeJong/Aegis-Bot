@@ -100,6 +100,7 @@ class FilesystemMonitor(BaseMonitor):
             if current == "healthy":
                 await self.notification_service.recovered(
                     title=f"Filesystem Recovered — {filesystem.mountpoint}",
+                    resolves=f"filesystem:{filesystem.mountpoint}",
                     description=(
                         f"**Mountpoint**\n"
                         f"{filesystem.mountpoint}\n\n"
@@ -125,6 +126,7 @@ class FilesystemMonitor(BaseMonitor):
             elif current == "warning":
                 await self.notification_service.warning(
                     title=f"Filesystem Warning — {filesystem.mountpoint}",
+                    problem=f"filesystem:{filesystem.mountpoint}",
                     description=(
                         f"**Mountpoint**\n"
                         f"{filesystem.mountpoint}\n\n"
@@ -150,6 +152,7 @@ class FilesystemMonitor(BaseMonitor):
             elif current == "critical":
                 await self.notification_service.critical(
                     title=f"Filesystem Critical — {filesystem.mountpoint}",
+                    problem=f"filesystem:{filesystem.mountpoint}",
                     description=(
                         f"**Mountpoint**\n"
                         f"{filesystem.mountpoint}\n\n"

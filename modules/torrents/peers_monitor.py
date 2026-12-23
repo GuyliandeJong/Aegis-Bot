@@ -204,6 +204,7 @@ class NoPeersMonitor(BaseMonitor):
             self.state["down_alerted"] = True
             await self.notification_service.warning(
                 title="qBittorrent Is Not Reachable",
+                problem="qbittorrent",
                 description=(
                     f"qBittorrent has not answered for {format_compact_duration(now - self.state['down_since'])}. "
                     "Behind a VPN container this usually means the tunnel is down, because the container "
@@ -230,6 +231,7 @@ class NoPeersMonitor(BaseMonitor):
         if gone is not None:
             await self.notification_service.recovered(
                 title="qBittorrent Is Reachable Again",
+                resolves="qbittorrent",
                 description=(
                     f"qBittorrent answers again after {format_compact_duration(gone)}. "
                     "It has no DHT nodes yet; peers can take a few minutes to return."
@@ -251,6 +253,7 @@ class NoPeersMonitor(BaseMonitor):
 
             await self.notification_service.recovered(
                 title="qBittorrent Has Peers Again" if was_down else "qBittorrent Is Reachable Again",
+                resolves=("peers", "qbittorrent"),
                 description=text,
             )
 
@@ -280,6 +283,7 @@ class NoPeersMonitor(BaseMonitor):
             if first:
                 await self.notification_service.warning(
                     title="qBittorrent Has No Peers",
+                    problem="peers",
                     description=self._text() + f"\n\nRestarting `{name}`.",
                 )
 
@@ -291,6 +295,7 @@ class NoPeersMonitor(BaseMonitor):
             self.state["alerted"] = True
             await self.notification_service.warning(
                 title="qBittorrent Restart Did Not Help",
+                problem="peers",
                 description=(
                     f"`{name}` was restarted {len(window)} times and "
                     "qBittorrent still has no DHT nodes. No more restarts "
@@ -306,6 +311,7 @@ class NoPeersMonitor(BaseMonitor):
             )
             await self.notification_service.warning(
                 title="qBittorrent Has No Peers",
+                problem="peers",
                 description=self._text() + extra,
             )
 
@@ -355,6 +361,7 @@ class NoPeersMonitor(BaseMonitor):
         try:
             await self.notification_service.warning(
                 title="qBittorrent Restart Failed",
+                problem="peers",
                 description=(
                     f"`{name}`: {reason}\n\nRestart it by hand with "
                     "`/container restart`."

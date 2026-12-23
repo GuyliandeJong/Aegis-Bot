@@ -18,7 +18,7 @@ import time
 
 import aiohttp
 
-from core import modules
+from core import modules, open_alerts
 from utils.logger import logger
 from utils import env
 
@@ -148,12 +148,15 @@ async def watch(notification_service, failures: list[tuple[str, str]], started: 
 
         await notification_service.success(
             title="Services reachable again",
+            # Changes the first message once all of them answer.
+            resolves=() if pending else "startup",
             description=description,
         )
 
     if pending:
         await notification_service.warning(
             title="Services still not reachable",
+            problem="startup",
             description=(
                 f"Still no answer {_minutes(limit)} after the bot started "
                 "(the check is not repeated):\n"
@@ -205,8 +208,12 @@ async def run(notification_service, checks: dict | None = None) -> list[tuple[st
             logger.info("[StartupCheck] %s answered.", name)
 
     if failures:
+        # Each start is a problem of its own, not the one from last time.
+        open_alerts.close("startup")
+
         await notification_service.warning(
             title="Services not reachable at startup",
+            problem="startup",
             description=(
                 "Commands that need these will fail until they are "
                 "reachable again:\n"

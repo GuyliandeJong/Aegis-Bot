@@ -84,6 +84,7 @@ class TemperatureMonitor(BaseMonitor):
         if was_stale:
             await self.notification_service.recovered(
                 title="Temperature Monitoring Recovered",
+                resolves="temperature-monitoring",
                 description=(
                     "Aegis-Bot has successfully retrieved temperature "
                     "information from iDRAC again.\n\n"
@@ -169,6 +170,7 @@ class TemperatureMonitor(BaseMonitor):
             if current == "healthy":
                 await self.notification_service.recovered(
                     title=f"Temperature Recovered — {sensor.name}",
+                    resolves=f"temperature:{sensor.name}",
                     description=(
                         f"{sensor.name} has returned to normal levels.\n\n"
                         f"**Current Temperature**\n"
@@ -183,6 +185,7 @@ class TemperatureMonitor(BaseMonitor):
             elif current == "warning":
                 await self.notification_service.warning(
                     title=f"High Temperature — {sensor.name}",
+                    problem=f"temperature:{sensor.name}",
                     description=(
                         f"{sensor.name} is above its warning threshold.\n\n"
                         f"**Current Temperature**\n"
@@ -201,6 +204,7 @@ class TemperatureMonitor(BaseMonitor):
             elif current == "critical":
                 await self.notification_service.critical(
                     title=f"Critical Temperature — {sensor.name}",
+                    problem=f"temperature:{sensor.name}",
                     description=(
                         f"{sensor.name} is above its critical threshold.\n\n"
                         f"**Current Temperature**\n"
@@ -252,6 +256,7 @@ class TemperatureMonitor(BaseMonitor):
         # for the configured amount of time.
         await self.notification_service.warning(
             title="Temperature Monitoring Stale",
+            problem="temperature-monitoring",
             description=(
                 "Aegis-Bot has been unable to retrieve current "
                 "temperature information from iDRAC.\n\n"

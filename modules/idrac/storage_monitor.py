@@ -98,6 +98,7 @@ class StorageMonitor(BaseMonitor):
             if was_stale:
                 await self.notification_service.recovered(
                     title="Storage Monitoring Recovered",
+                    resolves="storage-monitoring",
                     description=(
                         "Aegis-Bot has successfully retrieved storage "
                         "information from iDRAC again.\n\n"
@@ -345,6 +346,7 @@ class StorageMonitor(BaseMonitor):
 
         await self.notification_service.warning(
             title="Storage Monitoring Stale",
+            problem="storage-monitoring",
             description=(
                 "Aegis-Bot has been unable to retrieve current storage "
                 "information from iDRAC.\n\n"
@@ -606,18 +608,21 @@ class StorageMonitor(BaseMonitor):
         if current == "healthy":
             await self.notification_service.recovered(
                 title=f"Storage Recovered — {component}",
+                resolves=f"storage:{component}",
                 description=details,
             )
 
         elif current == "warning":
             await self.notification_service.warning(
                 title=f"Storage Warning — {component}",
+                problem=f"storage:{component}",
                 description=details,
             )
 
         elif current == "critical":
             await self.notification_service.critical(
                 title=f"Storage Critical — {component}",
+                problem=f"storage:{component}",
                 description=details,
             )
 

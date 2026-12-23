@@ -112,6 +112,7 @@ class MinecraftMonitor(BaseMonitor):
             entry["down"] = True
             await self.notification_service.warning(
                 title=f"Minecraft Server Down — {name}",
+                problem=f"minecraft:{name}",
                 description=(
                     f"**{name}** ({result['host']}:{result['port']}) has not "
                     f"answered {entry['failures']} checks in a row "
@@ -124,6 +125,7 @@ class MinecraftMonitor(BaseMonitor):
         if entry["down"]:
             await self.notification_service.recovered(
                 title=f"Minecraft Server Recovered — {name}",
+                resolves=f"minecraft:{name}",
                 description=(
                     f"**{name}** answers again: {result['version']}, "
                     f"{result['online']}/{result['max']} players."

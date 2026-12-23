@@ -89,6 +89,7 @@ class UpsMonitor(BaseMonitor):
         if self.state["down"]:
             await self.notification_service.recovered(
                 title="UPS Monitor Reachable Again",
+                resolves="ups-monitor",
                 description=f"The NUT server answers again for `{service.ups}`.",
             )
 
@@ -109,6 +110,7 @@ class UpsMonitor(BaseMonitor):
             self.state["down"] = True
             await self.notification_service.warning(
                 title="UPS Monitor Not Reachable",
+                problem="ups-monitor",
                 description=(
                     f"{reason}\n\nPower outages are not seen until the NUT "
                     "server answers again."
@@ -142,6 +144,7 @@ class UpsMonitor(BaseMonitor):
                 self.state["on_battery_since"] = now
                 await self.notification_service.warning(
                     title="Power Outage",
+                    problem="power",
                     description=f"The UPS is running on battery.\n\n{battery}",
                 )
 
@@ -149,6 +152,7 @@ class UpsMonitor(BaseMonitor):
                 self.state["low"] = True
                 await self.notification_service.critical(
                     title="UPS Battery Low",
+                    problem="power",
                     description=f"The UPS battery is nearly empty.\n\n{battery}",
                 )
         elif "OL" in status and self.state["on_battery_since"] is not None:
@@ -158,6 +162,7 @@ class UpsMonitor(BaseMonitor):
             activity_log.record("power_outage", seconds=int(seconds))
             await self.notification_service.recovered(
                 title="Power Restored",
+                resolves="power",
                 description=(
                     f"The UPS is on line power again after "
                     f"{format_compact_duration(seconds)}.\n\n{battery}"

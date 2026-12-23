@@ -142,6 +142,7 @@ class UptimeMonitor(BaseMonitor):
         entry["down"] = True
         await self.notification_service.warning(
             title=f"Service Down — {uptime_service.host(url)}",
+            problem=f"service:{url}",
             description=(
                 f"**URL**\n{url}\n\n"
                 f"**Reason**\n{result['reason']}\n\n"
@@ -155,6 +156,7 @@ class UptimeMonitor(BaseMonitor):
             down_for = time.time() - (entry["first_failure"] or time.time())
             await self.notification_service.recovered(
                 title=f"Service Back Up — {uptime_service.host(url)}",
+                resolves=f"service:{url}",
                 description=(
                     f"**URL**\n{url}\n\n"
                     f"**Down for**\n{format_compact_duration(down_for)}\n\n"

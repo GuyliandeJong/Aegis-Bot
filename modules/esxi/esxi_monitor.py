@@ -5,6 +5,7 @@ import os
 import time
 
 from config.paths import DATA_DIR
+from core import open_alerts
 from core.base_monitor import BaseMonitor
 from modules.esxi import esxi_service
 from utils.formatting import format_bytes
@@ -140,6 +141,7 @@ class EsxiMonitor(BaseMonitor):
                 self.state["down"] = True
                 await self.notification_service.warning(
                     title="ESXi Not Reachable",
+                    problem="esxi",
                     description=(
                         f"The ESXi host has not answered "
                         f"{self.state['failures']} checks in a row "
@@ -154,6 +156,7 @@ class EsxiMonitor(BaseMonitor):
         if self.state["down"]:
             await self.notification_service.recovered(
                 title="ESXi Reachable Again",
+                resolves="esxi",
                 description="The ESXi host answers again.",
             )
 
@@ -211,16 +214,19 @@ class EsxiMonitor(BaseMonitor):
             if current == "critical":
                 await self.notification_service.critical(
                     title=f"Datastore Critical — {name}",
+                    problem=f"datastore:{name}",
                     description=description,
                 )
             elif current == "warning":
                 await self.notification_service.warning(
                     title=f"Datastore Filling Up — {name}",
+                    problem=f"datastore:{name}",
                     description=description,
                 )
             else:
                 await self.notification_service.recovered(
                     title=f"Datastore Recovered — {name}",
+                    resolves=f"datastore:{name}",
                     description=description,
                 )
 
@@ -244,6 +250,7 @@ class EsxiMonitor(BaseMonitor):
             if previous == "poweredOn":
                 await self.notification_service.warning(
                     title=f"VM Stopped — {name}",
+                    problem=f"vm:{name}",
                     description=(
                         f"**{name}** went from running to "
                         f"**{self._power(current)}**."
@@ -252,6 +259,7 @@ class EsxiMonitor(BaseMonitor):
             elif current == "poweredOn":
                 await self.notification_service.recovered(
                     title=f"VM Running — {name}",
+                    resolves=f"vm:{name}",
                     description=f"**{name}** is running again.",
                 )
 
@@ -285,6 +293,7 @@ class EsxiMonitor(BaseMonitor):
                     del warned[name]
                     await self.notification_service.recovered(
                         title=f"Snapshot Removed — {name}",
+                        resolves=f"snapshot:{name}",
                         description=(
                             f"**{name}** has no snapshot older than "
                             f"{days:g} days any more."
@@ -299,6 +308,7 @@ class EsxiMonitor(BaseMonitor):
             lines = "\n".join(f"• {s['name']} — {self.age(s['created'])}" for s in old)
             await self.notification_service.warning(
                 title=f"Old Snapshot — {name}",
+                problem=f"snapshot:{name}",
                 description=(
                     f"**{name}** has {len(old)} snapshot{'s' if len(old) != 1 else ''} "
                     f"older than {days:g} days:\n{lines[:1500]}\n\n"
@@ -311,6 +321,7 @@ class EsxiMonitor(BaseMonitor):
         for name in list(warned):
             if name not in seen:
                 del warned[name]
+                open_alerts.close(f"snapshot:{name}")
 
     @staticmethod
     def _power(state: str) -> str:

@@ -157,11 +157,11 @@ class TranscodeMonitor(BaseMonitor):
                 entry["alerted"] = True
                 entry["since"] = self._now()
                 self.save_state()
-                await self._alert(session, primary.name)
+                await self._alert(key, session, primary.name)
 
         self.save_state()
 
-    async def _alert(self, session: dict, server: str) -> None:
+    async def _alert(self, key: str, session: dict, server: str) -> None:
         escape = discord.utils.escape_markdown
         where = session.get("device") or session.get("client") or "an unknown device"
         what = "video" if session.get("video_direct") is not True else "audio"
@@ -185,6 +185,7 @@ class TranscodeMonitor(BaseMonitor):
 
         await self.notification_service.warning(
             title="Jellyfin Is Transcoding",
+            problem=f"transcode:{key}",
             description=(
                 f"**{escape(session.get('title') or 'Unknown')}** for "
                 f"{escape(session.get('user') or 'an unknown user')} on "
@@ -212,6 +213,7 @@ class TranscodeMonitor(BaseMonitor):
 
         await self.notification_service.recovered(
             title="Jellyfin Transcoding Stopped",
+            resolves=f"transcode:{key}",
             description=(
                 f"**{escape(title or 'Unknown')}** for "
                 f"{escape(user or 'an unknown user')} on "

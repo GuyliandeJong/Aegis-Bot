@@ -112,6 +112,7 @@ class WanMonitor(BaseMonitor):
 
                 await self.notification_service.recovered(
                     title="WAN Connection Recovered",
+                    resolves="wan",
                     description=(
                         f"Internet connectivity has been "
                         f"restored.\n\n"
@@ -195,6 +196,7 @@ class WanMonitor(BaseMonitor):
             # The outage has now been confirmed.
             await self.notification_service.critical(
                 title="WAN Connection Lost",
+                problem="wan",
                 description=(
                     f"Internet connectivity has been "
                     f"unavailable for at least "

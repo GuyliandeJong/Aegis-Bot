@@ -181,6 +181,7 @@ class VpnMonitor(BaseMonitor):
             logger.error("[VpnMonitor] qBittorrent uses the home WAN address.")
             await self.notification_service.critical(
                 title="Torrents Not Behind VPN",
+                problem="vpn",
                 description=(
                     "qBittorrent reports the home internet address as its "
                     "external address: torrents are not going through the "
@@ -193,6 +194,7 @@ class VpnMonitor(BaseMonitor):
             logger.info("[VpnMonitor] qBittorrent is behind the VPN again.")
             await self.notification_service.recovered(
                 title="Torrents Behind VPN Again",
+                resolves="vpn",
                 description=(
                     "qBittorrent's external address is no longer the home "
                     f"address.\n\n{addresses}"
@@ -212,6 +214,7 @@ class VpnMonitor(BaseMonitor):
                 self.state["down"] = True
                 await self.notification_service.warning(
                     title="qBittorrent Disconnected",
+                    problem="qbittorrent-connection",
                     description=(
                         f"qBittorrent has reported no connection for "
                         f"{self.state['disconnected']} checks in a row "
@@ -227,6 +230,7 @@ class VpnMonitor(BaseMonitor):
         if self.state["down"]:
             await self.notification_service.recovered(
                 title="qBittorrent Connected Again",
+                resolves="qbittorrent-connection",
                 description=f"qBittorrent reports **{status}** again.",
             )
 

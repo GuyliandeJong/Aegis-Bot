@@ -1018,6 +1018,15 @@ is then removed. The button also works after a restart and next to an
 alert's own buttons. The channel for downloads (`TORRENT_CHANNEL_ID`) has
 no Seen button: its messages stay.
 
+A problem has one message. When it is over, its alert turns into the
+recovery, with how long after the alert that was and what the alert said,
+and stays until you press Seen. An alert that gets worse, or repeats, is
+replaced by the newer one. Changing a message notifies nobody, so after a
+critical alert the bot also posts a short message with a link; Seen on
+either removes both. A recovery is posted as a new message when you had
+already pressed Seen on its alert. In the downloads channel an alert and
+its recovery are two messages.
+
 ### Test alerts, status and the health endpoint
 
 `/alert test [level]` posts a test alert (info, warning, critical,

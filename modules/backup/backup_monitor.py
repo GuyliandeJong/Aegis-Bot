@@ -115,6 +115,7 @@ class BackupMonitor(BaseMonitor):
             )
             await self.notification_service.warning(
                 title="No Recent Backup",
+                problem="backup",
                 description=(
                     f"The last successful backup was <t:{int(last_ok)}:R> "
                     f"(<t:{int(last_ok)}:f>), more than {days:g} days ago.{reason}"
@@ -124,6 +125,7 @@ class BackupMonitor(BaseMonitor):
             self.state["alerted"] = False
             await self.notification_service.recovered(
                 title="Backup Succeeded Again",
+                resolves="backup",
                 description=f"A backup succeeded <t:{int(last_ok)}:R>.",
             )
 

@@ -176,12 +176,14 @@ class SmartMonitor(BaseMonitor):
             state["failed"] = True
             await self.notification_service.critical(
                 title="Disk Health Failing",
+                problem=f"disk:{device}",
                 description=f"{label} reports failing SMART health. Back up its data and replace it.",
             )
         elif passed is True and state.get("failed"):
             state["failed"] = False
             await self.notification_service.recovered(
                 title="Disk Health OK Again",
+                resolves=f"disk:{device}",
                 description=f"{label} reports passing SMART health again.",
             )
 

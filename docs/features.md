@@ -1010,6 +1010,14 @@ Physical drives alert when iDRAC predicts a failure, and SSDs also when
 their remaining write endurance drops to `SSD_LIFE_WARNING` percent
 (default 10). Hard disks do not report this.
 
+### Alerts stay until you have seen them
+
+Every message in the alert channel has a **Seen** button. An alert stays,
+however long you are away, until an administrator presses it; the message
+is then removed. The button also works after a restart and next to an
+alert's own buttons. The channel for downloads (`TORRENT_CHANNEL_ID`) has
+no Seen button: its messages stay.
+
 ### Test alerts, status and the health endpoint
 
 `/alert test [level]` posts a test alert (info, warning, critical,

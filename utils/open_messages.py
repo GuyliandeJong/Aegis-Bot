@@ -20,6 +20,7 @@ from collections import Counter
 import discord
 
 from config.paths import DATA_DIR
+from utils import seen
 from utils.logger import logger
 
 
@@ -217,7 +218,7 @@ async def expire_all(bot) -> None:
 
             await message.edit(
                 content=entry.get("note") or RESTART_NOTE,
-                view=None,
+                view=seen.only(entry["channel_id"]),
             )
             expired += 1
 

@@ -4,7 +4,7 @@ import discord
 
 from config.settings import settings
 from core import activity_log, maintenance, quiet_hours
-from utils import theme
+from utils import seen, theme
 from utils.logger import logger
 
 
@@ -88,6 +88,8 @@ class NotificationService:
         None when the channel is missing.
         A caller passing a `view` must assign the returned message to
         `view.message` (see utils/open_messages.py).
+        In the alert channel every message gets the Seen button; of a
+        thread the note does, since that is what stands in the channel.
 
         Every function in MIRRORS gets the alert too, before Discord, so
         a mirror also gets alerts Discord misses.
@@ -143,6 +145,7 @@ class NotificationService:
                         ),
                         color=color,
                     ),
+                    view=seen.only(getattr(channel, "id", None)),
                 )
                 target = await starter.create_thread(
                     name=thread_name[:100],
@@ -169,7 +172,7 @@ class NotificationService:
             content=content,
             embed=embed,
             allowed_mentions=allowed,
-            view=view,
+            view=seen.add_to(view, target),
         )
 
     async def _send(

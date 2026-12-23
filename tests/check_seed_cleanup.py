@@ -67,7 +67,7 @@ class Channel:
     def get_partial_message(s, message_id):
         channel = s
         class Partial:
-            async def edit(p, **k): channel.startup_edits.append((message_id, k.get("content"), k.get("view")))
+            async def edit(p, **k): channel.startup_edits.append((message_id, k.get("content"), left(k.get("view"))))
         return Partial()
 
 
@@ -84,13 +84,16 @@ class Response:
     async def send_message(s, text=None, **k): await s._r("send_message", text=text, **k)
 
 
+def left(view): return [b.label for b in view.children] if view else view
+
+
 def user(uid, admin):
     return types.SimpleNamespace(id=uid, mention=f"<@{uid}>", guild_permissions=types.SimpleNamespace(administrator=admin),
                                  display_name=f"user{uid}", display_avatar=types.SimpleNamespace(url="https://cdn.example/a.png"))
 
 
 class Inter:
-    def __init__(s, u): s.log = []; s.user = u; s.response = Response(s)
+    def __init__(s, u): s.message = CHANNEL.posts[-1]; s.log = []; s.user = u; s.response = Response(s)
     async def edit_original_response(s, **k): s.log.append(("edit_original", k))
 
 
@@ -161,7 +164,7 @@ async def suggestion():
 
     TORRENTS[:] = [t for t in TORRENTS if t["hash"] != "b2"]  # removed by hand meanwhile
     i = await press(view, "Remove these torrents (keep files)", user(1, admin=True))
-    print("admin presses Remove -> first:", i.log[0][1]["content"], "| view removed:", i.log[0][1]["view"] is None)
+    print("admin presses Remove -> first:", i.log[0][1]["content"], "| buttons left:", left(i.log[0][1]["view"]))
     print("  qBittorrent deletes:", DELETES)
     result = i.log[-1][1]["embed"]
     print("  message now:", result.title, "|", result.description.replace("\n", " / "))
@@ -184,7 +187,7 @@ async def dismiss_and_overflow():
           "| listed:", sum(1 for line in lines if line.startswith("•")), "|", lines[-1])
     i = await press(view, "Dismiss", user(1, admin=True))
     k = i.log[0][1]
-    print("admin dismisses ->", k["embed"].title, "|", k["embed"].description, "| view removed:", k["view"] is None, "| deletes:", DELETES)
+    print("admin dismisses ->", k["embed"].title, "|", k["embed"].description, "| buttons left:", left(k["view"]), "| deletes:", DELETES)
     return post
 
 
@@ -197,7 +200,7 @@ async def expiry_and_restart():
     view = timed_out.sent["view"]
     view._dispatch_timeout()  # what discord.py does after two days
     await asyncio.sleep(0.05)
-    print("after the timeout -> edit:", timed_out.edits, "| record removed:", str(timed_out.id) not in OM._load())
+    print("after the timeout -> edit:", [(e["content"], left(e["view"])) for e in timed_out.edits], "| record removed:", str(timed_out.id) not in OM._load())
 
     SeedCleanupMonitor.STATE_FILE.unlink(missing_ok=True)
     await monitor_at(SATURDAY_NOON).check()

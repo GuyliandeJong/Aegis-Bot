@@ -19,7 +19,7 @@ from modules.jellyfin.jellyfin_compare import (
 )
 from modules.jellyfin.jellyfin_service import JellyfinService
 from utils.logger import logger
-from utils import env
+from utils import env, seen
 
 
 class JellyfinNewContentMonitor(BaseMonitor):
@@ -285,7 +285,7 @@ class JellyfinNewContentMonitor(BaseMonitor):
 
             view = NewContentView(bot, findings)
 
-        message = await channel.send(embed=embed, view=view)
+        message = await channel.send(embed=embed, view=seen.add_to(view, channel))
 
         if view is not None:
             view.message = message

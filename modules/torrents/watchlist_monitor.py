@@ -11,6 +11,7 @@ from config.settings import settings
 from core.base_monitor import BaseMonitor
 from modules.torrents import watchlist
 from modules.jellyfin.jellyfin_service import JellyfinService
+from utils import seen
 from utils.logger import logger
 
 
@@ -209,6 +210,6 @@ class WatchlistMonitor(BaseMonitor):
                 description=f"{found}\n\n{outcome}",
                 color=discord.Color.green(),
             ),
-            view=view,
+            view=seen.add_to(view, channel),
             allowed_mentions=discord.AllowedMentions(users=True),
         )

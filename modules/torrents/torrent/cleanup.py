@@ -7,7 +7,7 @@ import os
 import discord
 
 from modules.torrents.qbittorrent_service import QBittorrentService
-from utils import theme
+from utils import seen, theme
 from utils.embeds import create_embed
 from utils.formatting import format_bytes, format_compact_duration
 from utils.logger import logger
@@ -510,7 +510,7 @@ class SeedCleanupView(ExpiringView):
                 ),
                 color=theme.NEUTRAL_COLOR,
             ),
-            view=None,
+            view=seen.leftover(interaction.message),
         )
 
     async def _remove(self, interaction: discord.Interaction):
@@ -518,7 +518,7 @@ class SeedCleanupView(ExpiringView):
 
         await interaction.response.edit_message(
             content=f"Removing {_torrents_word(len(self.torrents))}…",
-            view=None,
+            view=seen.leftover(interaction.message),
         )
 
         service = QBittorrentService()
@@ -620,7 +620,7 @@ class SeedCleanupView(ExpiringView):
                     "This suggestion expired. Use `/torrent cleanup` "
                     "to remove these torrents."
                 ),
-                view=None,
+                view=seen.leftover(self.message),
             )
         except discord.HTTPException:
             pass

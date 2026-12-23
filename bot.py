@@ -15,7 +15,7 @@ from discord.ext import commands
 from config.settings import settings
 from core import modules, startup_check
 from core.monitor_manager import MonitorManager
-from utils import open_messages, replies
+from utils import open_messages, replies, seen
 from utils.logger import logger
 
 
@@ -151,6 +151,7 @@ async def main():
 
     run_setups()
     replies.listen(bot)
+    seen.listen(bot)
 
     try:
         async with bot:

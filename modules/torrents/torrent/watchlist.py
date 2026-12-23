@@ -5,6 +5,7 @@ from __future__ import annotations
 import discord
 
 from modules.torrents import watchlist
+from utils import seen
 from utils.logger import logger
 from utils.open_messages import ExpiringView
 
@@ -128,7 +129,8 @@ class WatchlistFoundView(ExpiringView):
         self.add_item(button)
 
     async def interaction_check(self, interaction: discord.Interaction):
-        if str(interaction.user.id) == self.entry["user_id"]:
+        # Seen has its own rule: administrators.
+        if str(interaction.user.id) == self.entry["user_id"] or seen.pressed(interaction):
             return True
 
         await interaction.response.send_message(

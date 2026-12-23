@@ -15,7 +15,7 @@ from modules.torrents import pc_library
 from modules.torrents.qbittorrent_service import QBittorrentService
 from modules.torrents.release_name import pc_title
 from utils import time_window
-from utils import open_messages
+from utils import open_messages, seen
 from utils.formatting import format_bytes
 from utils.logger import logger
 from utils import env
@@ -175,7 +175,7 @@ class RepackageView(ExpiringView):
 
         if self.message is not None:
             try:
-                await self.message.edit(view=None)
+                await self.message.edit(view=seen.leftover(self.message))
             except discord.HTTPException:
                 pass
 

@@ -321,7 +321,7 @@ class EsxiMonitor(BaseMonitor):
         for name in list(warned):
             if name not in seen:
                 del warned[name]
-                open_alerts.close(f"snapshot:{name}")
+                open_alerts.drop(f"snapshot:{name}")
 
     @staticmethod
     def _power(state: str) -> str:

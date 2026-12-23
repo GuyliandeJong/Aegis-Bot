@@ -132,7 +132,7 @@ class ContainerMonitor(BaseMonitor):
 
             if name.lower() in ignored:
                 known.pop(name, None)
-                open_alerts.close(f"container:{name}")
+                open_alerts.drop(f"container:{name}")
                 continue
 
             current = _problem(container)
@@ -178,7 +178,7 @@ class ContainerMonitor(BaseMonitor):
         for name in list(known):
             if name not in seen:
                 known.pop(name)
-                open_alerts.close(f"container:{name}")
+                open_alerts.drop(f"container:{name}")
 
         self.state["started"] = True
         self.save_state()

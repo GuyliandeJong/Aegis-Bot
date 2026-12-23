@@ -12,6 +12,7 @@ import json
 import time
 
 from config.paths import DATA_DIR
+from core import activity_log
 from utils.logger import logger
 
 
@@ -84,12 +85,24 @@ def opened(problem: str, level: str, title: str, text: str, message_id=None, cha
     _save()
 
 
-def close(*problems: str) -> None:
-    """The problems are over, or what they were about no longer exists."""
+def close(*problems: str) -> bool:
+    """The recovery came. Returns whether any of the problems was open."""
     known = _load()["problems"]
+    found = any([known.pop(problem, None) for problem in problems])
 
-    if any([known.pop(problem, None) for problem in problems]):
+    if found:
         _save()
+
+    return found
+
+
+def drop(problem: str) -> None:
+    """
+    No recovery will come, for example because the container was removed.
+    A later problem with the same key is a new one, also in the history.
+    """
+    if close(problem):
+        activity_log.record("alert_dropped", problem=problem)
 
 
 def link(alert_id: int, ping_id: int) -> None:

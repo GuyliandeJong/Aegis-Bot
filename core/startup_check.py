@@ -209,7 +209,7 @@ async def run(notification_service, checks: dict | None = None) -> list[tuple[st
 
     if failures:
         # Each start is a problem of its own, not the one from last time.
-        open_alerts.close("startup")
+        open_alerts.drop("startup")
 
         await notification_service.warning(
             title="Services not reachable at startup",

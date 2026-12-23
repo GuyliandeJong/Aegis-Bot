@@ -332,7 +332,16 @@ class NotificationService:
         else:
             logger.info("[NotificationService] Changed the alert into: %s", title)
 
-        activity_log.record("alert", level=level, title=title)
+        # The text and keys are for /alert history.
+        details = {"text": text[:2000]}
+
+        if problem:
+            details["problem"] = problem
+
+        if resolves:
+            details["resolves"] = list(resolves)
+
+        activity_log.record("alert", level=level, title=title, **details)
 
         if paired and resolves:
             open_alerts.close(*resolves)

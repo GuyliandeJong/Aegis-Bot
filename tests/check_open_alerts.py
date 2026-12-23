@@ -69,7 +69,7 @@ def keys():
     for path in [*root.glob("modules/**/*.py"), *root.glob("core/*.py")]:
         if path.name == "notification_service.py": continue
         for node in ast.walk(ast.parse(path.read_text())):
-            for keyword in node.keywords if isinstance(node, ast.Call) else []:
+            for keyword in node.keywords if isinstance(node, ast.Call) and any(k.arg == "title" for k in node.keywords) else []:
                 if keyword.arg in found:
                     value = keyword.value.orelse if isinstance(keyword.value, ast.IfExp) else keyword.value
                     found[keyword.arg].update(ast.unparse(k) for k in (value.elts if isinstance(value, ast.Tuple) else [value]))

@@ -81,7 +81,7 @@ class HardwareMonitor(BaseMonitor):
 
             previous = self.state.pop(name)
             changed = True
-            open_alerts.close(f"hardware:{name}")
+            open_alerts.drop(f"hardware:{name}")
 
             await self.notification_service.warning(
                 title=f"Hardware Missing — {name}",

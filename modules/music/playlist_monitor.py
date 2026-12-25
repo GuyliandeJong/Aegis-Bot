@@ -1,9 +1,9 @@
-"""Every night, rebuild a few daily mixes in Jellyfin from your ListenBrainz listening."""
+"""Every night, rebuild a few daily mixes in Jellyfin from your listening."""
 
 import json
 import random
 import time
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from config.paths import DATA_DIR
 from core.base_monitor import BaseMonitor
@@ -26,6 +26,9 @@ class PlaylistMonitor(BaseMonitor):
         Daily Mix - Similar        artists like them that you own
         Daily Mix - Rediscover     artists you played most over the years
                                    but not lately
+
+    The listening is read from ListenBrainz. Artists you played in
+    Jellyfin that ListenBrainz does not list fill the places it leaves.
 
     The playlists are created once and then refilled, so a playlist
     pinned in an app stays pinned. Nothing else in Jellyfin is touched.
@@ -59,6 +62,12 @@ class PlaylistMonitor(BaseMonitor):
     SEEDS = 15
     SIMILAR_SEEDS = 5
     LISTENS = 200
+
+    # Tracks read from Jellyfin's own play counts, and how many days back
+    # one counts as played lately.
+    PLAYED_LATEST = 200
+    PLAYED_MOST = 1000
+    LATELY_DAYS = 30
 
     # How long to wait after a run that could not finish.
     RETRY = 3600
@@ -189,16 +198,20 @@ class PlaylistMonitor(BaseMonitor):
         await say(progress, "Reading your latest listens from ListenBrainz…")
         recent = await lb.recent_artists(self.LISTENS)
         mine = playlists.seeds(recent, self.SEEDS)
+        await say(progress, f"Reading what you played in {primary.name}…")
+        lately, older = await self._played(service, primary.name, user_id, library)
+        extra = playlists.added_artists(mine, lately, library, self.SEEDS)
+        mine = mine + extra
 
         if not mine:
-            outcome["note"] = "ListenBrainz has no listens to build the mixes from yet."
+            outcome["note"] = f"Neither ListenBrainz nor {primary.name} has recent listens to build the mixes from."
             return
 
         known = {playlists.normalise(a["name"]) for a in mine}
         await say(progress, "Finding artists similar to the ones you play…")
         similar = await self._similar(lb, mine, known)
         await say(progress, "Reading your all-time statistics from ListenBrainz…")
-        rediscover = await self._rediscover(lb, known)
+        rediscover = await self._rediscover(lb, known, older, library)
         wanted = {"favourites": mine, "similar": similar, "rediscover": rediscover}
         size = env.number("MUSIC_PLAYLISTS_SIZE", 30, 10, 100)
 
@@ -215,7 +228,7 @@ class PlaylistMonitor(BaseMonitor):
                 wanted_not_owned.append({**entry, "because": entry.get("because") or [entry["name"]]})
 
             if not wanted[key]:
-                mix["note"] = "ListenBrainz has no artists for this mix yet"
+                mix["note"] = self._nothing(key, mine)
                 continue
 
             if not artists:
@@ -290,6 +303,31 @@ class PlaylistMonitor(BaseMonitor):
             len(candidates[:15]), len(result["added"]), f" ({result['note']})" if result["note"] else "",
         )
 
+    @staticmethod
+    def _nothing(key: str, mine: list[dict]) -> str:
+        """Why a mix has no artists to choose from."""
+        if key == "similar" and not any(a.get("mbid") for a in mine):
+            return "none of the artists you play has a MusicBrainz id to find similar ones with"
+
+        if key == "similar":
+            return "ListenBrainz has no artists for this mix yet"
+
+        return "you have no artists you played before but not lately yet"
+
+    async def _played(
+        self, service: JellyfinService, server: str, user_id: str, library: playlists.Library
+    ) -> tuple[list[dict], list[dict]]:
+        """The artists played in Jellyfin lately, and those played before that but not lately."""
+        since = (datetime.now(timezone.utc) - timedelta(days=self.LATELY_DAYS)).strftime("%Y-%m-%dT%H:%M:%S")
+        latest = await service.played_tracks(server, user_id, "DatePlayed", self.PLAYED_LATEST)
+        most = await service.played_tracks(server, user_id, "PlayCount", self.PLAYED_MOST)
+        lately = playlists.played_artists(playlists.played_since(latest, since), library)
+        recent = {a["name"] for a in lately + playlists.played_artists(playlists.played_since(most, since), library)}
+        older = [a for a in playlists.played_artists(most, library, lifetime=True) if a["name"] not in recent]
+        logger.info("[MusicPlaylists] Played in Jellyfin: %d artists lately, %d before that.", len(lately), len(older))
+
+        return lately, older
+
     async def _similar(self, lb: ListenBrainzService, mine: list[dict], known: set[str]) -> list[dict]:
         seeds = [a for a in mine if a.get("mbid")][: self.SIMILAR_SEEDS]
         rows = {}
@@ -304,14 +342,19 @@ class PlaylistMonitor(BaseMonitor):
 
         return playlists.similar_wanted(rows, weights, known)
 
-    async def _rediscover(self, lb: ListenBrainzService, known: set[str]) -> list[dict]:
+    async def _rediscover(
+        self, lb: ListenBrainzService, known: set[str], older: list[dict], library: playlists.Library
+    ) -> list[dict]:
+        """Artists of the years but not of late: ListenBrainz's, then those only Jellyfin has plays of."""
         try:
             years = await lb.top_artists("all_time", 100)
         except ListenBrainzError as ex:
             logger.warning("[MusicPlaylists] %s", ex)
-            return []
+            years = []
 
         old = [a for a in years if playlists.normalise(a["name"]) not in known]
+        more = [a for a in older if playlists.normalise(a["name"]) not in known]
+        old += playlists.added_artists(old, more, library, self.SEEDS)
         random.shuffle(old)
 
         return old

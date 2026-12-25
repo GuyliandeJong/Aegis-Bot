@@ -124,6 +124,47 @@ def seeds(recent: list[dict], limit: int = 15) -> list[dict]:
     return [a for a in recent if a.get("name")][:limit]
 
 
+def played_since(tracks: list[dict], since: str) -> list[dict]:
+    """The tracks last played at or after `since` ("2026-12-01T00:00:00", UTC, as Jellyfin writes it)."""
+    return [t for t in tracks if str((t.get("UserData") or {}).get("LastPlayedDate") or "")[:19] >= since]
+
+
+def played_artists(tracks: list[dict], library: Library, lifetime: bool = False) -> list[dict]:
+    """
+    The artists of tracks played in Jellyfin as [{"name", "plays", "mbid"}],
+    most played first. A track counts for its first artist: once, or with
+    `lifetime` as often as it was ever played (Jellyfin does not say when).
+    """
+    found: dict[str, dict] = {}
+
+    for track in tracks:
+        names = track.get("Artists") if isinstance(track.get("Artists"), list) else []
+        artist = library.find(str(names[0])) if names else None
+
+        if artist is None or not artist.get("Id"):
+            continue
+
+        ids = artist.get("ProviderIds") if isinstance(artist.get("ProviderIds"), dict) else {}
+        entry = found.setdefault(
+            artist["Id"], {"name": str(artist.get("Name") or ""), "plays": 0, "mbid": str(ids.get("MusicBrainzArtist") or "")}
+        )
+        entry["plays"] += int((track.get("UserData") or {}).get("PlayCount") or 0) if lifetime else 1
+
+    return sorted((a for a in found.values() if a["plays"] > 0), key=lambda a: -a["plays"])
+
+
+def added_artists(first: list[dict], more: list[dict], library: Library, limit: int) -> list[dict]:
+    """
+    The artists of `more` that get a place in a mix of `limit` library
+    artists after those of `first`. The two are never added up: a play can
+    be in both.
+    """
+    have = {artist["Id"] for artist in owned(first, library)}
+    new = [entry for entry in more if (library.find(entry["name"], entry["mbid"]) or {}).get("Id") not in have]
+
+    return new[: max(0, limit - len(have))]
+
+
 def similar_wanted(similar: dict[str, list[dict]], weights: dict[str, float], skip: set[str]) -> list[dict]:
     """
     The artists similar to the seeds, best first: how alike (0 to 1) times

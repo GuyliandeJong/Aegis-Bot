@@ -560,8 +560,8 @@ this setting existed keep their messages.
 
 `/music picks` shows the recent picks and what is left of the week;
 `/music run` (administrators) picks now, in the current mode. What the
-bot reads of your listening is only the artist names, ids and play counts
-of your ListenBrainz statistics and latest listens. Your listening reaches ListenBrainz
+discovery reads of your listening is only the artist names, ids and play
+counts of your ListenBrainz statistics and latest listens. Your listening reaches ListenBrainz
 through a scrobbler such as Pano Scrobbler, which can submit to it; an
 account with no listens gives no picks. An artist ListenBrainz has no
 artist id for cannot be a seed, and the dataset name for similar artists
@@ -582,6 +582,16 @@ Jellyfin server 1:
   Labs, as in the discovery) that you own, best match first.
 - **Daily Mix - Rediscover:** artists you played most over the years but
   not lately, in a different order each night.
+
+Listening that never reaches ListenBrainz counts too: Jellyfin keeps a play
+count per track for `JELLYFIN_1_USER`. ListenBrainz's artists come first.
+Artists only Jellyfin has plays of then fill the places that are left, up to
+15 artists per mix: those played in the last 30 days in "Your Artists", and
+those played before that but not since in "Rediscover". The two counts are
+never added up, because one play can be in both. An artist from Jellyfin can
+only lead to similar artists when Jellyfin has its MusicBrainz id. When
+ListenBrainz does not answer, the mixes stay as they were and the run is
+tried again in an hour.
 
 Tracks come only from the library: an artist is found by its MusicBrainz id
 when Jellyfin has one, otherwise by its name (case, accents and punctuation

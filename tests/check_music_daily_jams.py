@@ -125,6 +125,8 @@ async def items(request):
     q = request.query
     if q.get("IncludeItemTypes") == "Playlist":
         return web.json_response({"Items": [{"Id": pid, "Name": p["name"]} for pid, p in PLAYLISTS.items()]})
+    if q.get("Filters") == "IsPlayed":
+        return web.json_response({"Items": []})  # Jellyfin's play counts: check_music_playlists.py
     LOG.append(("tracks", q["ArtistIds"], q["Limit"]))
     names = TRACKS.get(q["ArtistIds"], [])
     return web.json_response({"Items": [{"Id": f"{q['ArtistIds']}-{n}", "Name": n} for n in names]})

@@ -415,6 +415,29 @@ class JellyfinService:
             },
         )
 
+    async def played_tracks(self, server_name: str, user_id: str, sort_by: str, limit: int) -> list[dict]:
+        """
+        The tracks this user has played, with UserData (PlayCount,
+        LastPlayedDate): the latest first with sort_by "DatePlayed", the
+        most played first with "PlayCount".
+        """
+        return await self._get_items(
+            server_name,
+            "/Items",
+            {
+                "IncludeItemTypes": "Audio",
+                "Recursive": "true",
+                "Filters": "IsPlayed",
+                "SortBy": sort_by,
+                "SortOrder": "Descending",
+                "Limit": str(limit),
+                "UserId": user_id,
+                "EnableImages": "false",
+                "EnableUserData": "true",
+            },
+            timeout=60,
+        )
+
     async def find_playlist(self, server_name: str, user_id: str, name: str) -> str | None:
         """The id of the user's playlist with exactly this name, if there is one."""
         playlists = await self._get_items(

@@ -7,7 +7,7 @@ import random
 import sys
 import time
 import types
-from datetime import datetime
+from datetime import datetime, timezone
 
 from aiohttp import web
 
@@ -40,6 +40,13 @@ MODE = {"nostats": False, "few": False, "lb_fail": False, "create_fail": False, 
 PLAYLISTS = {}     # id -> {"name", "owner", "entries": [(entry id, item id)]}
 LOG = []
 COUNTER = [0]
+PLAYED = []        # tracks with Jellyfin's own play counts; none unless a section adds them
+
+
+def played(artist, count, days_ago, title="x"):
+    when = datetime.fromtimestamp(time.time() - days_ago * 86400, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.1234567Z")
+    return {"Id": f"{artist}-{title}", "Name": title, "Artists": [artist, "A Guest"], "UserData": {"PlayCount": count, "LastPlayedDate": when, "Played": True}}
+
 
 
 def listen(artist, mbid=None):
@@ -148,6 +155,10 @@ async def items(request):
         return web.json_response({"Items": [{"Id": "al1", "Name": "Silence", "AlbumArtist": "Nobody Owns"}] if MODE["owned"] else []})
     if q.get("IncludeItemTypes") == "Playlist":
         return web.json_response({"Items": [{"Id": pid, "Name": p["name"]} for pid, p in PLAYLISTS.items() if p["owner"] == q.get("UserId")]})
+    if q.get("Filters") == "IsPlayed":
+        LOG.append(("played", q["SortBy"], q["SortOrder"], q["UserId"], q["EnableUserData"]))
+        key = (lambda t: t["UserData"]["LastPlayedDate"]) if q["SortBy"] == "DatePlayed" else (lambda t: t["UserData"]["PlayCount"])
+        return web.json_response({"Items": sorted(PLAYED, key=key, reverse=True)[:int(q["Limit"])]})
     LOG.append(("tracks", q["ArtistIds"], q["Limit"], q["UserId"]))
     count = 1 if MODE["few"] else int(q["Limit"])
     return web.json_response({"Items": [{"Id": f"{q['ArtistIds']}-t{n}", "Name": f"Track {n}"} for n in range(1, count + 1)]})
@@ -346,6 +357,32 @@ async def main():
         out = await monitor.run()
         print("  notes:", {k: (m["tracks"], m["note"]) for k, m in out["mixes"].items() if k == "rediscover"}, "| the others:", {k: m["tracks"] > 0 for k, m in out["mixes"].items() if k != "rediscover"})
         MODE["nostats"] = False
+
+        print("== listening only Jellyfin knows of ==")
+        MODE["nostats"] = True
+        def got(out): return {k: (m["tracks"], m["artists"], m["note"]) for k, m in out["mixes"].items()}
+        PLAYED[:] = [played("Hammock", 2, 1, "a"), played("Hammock", 1, 2, "b"), played("Tycho", 50, 1), played("Aphex Twin", 9, 200), played("Carbon Based Lifeforms", 4, 90), played("Not In Library", 99, 1)]
+        LOG.clear(); out = await PM.PlaylistMonitor().run()
+        print("  asked of Jellyfin:", [e for e in LOG if e[0] == "played"])
+        print("  after ListenBrainz's artists, one in both only once:", got(out)["favourites"])
+        print("  similar no longer holds the one that moved up:", got(out)["similar"])
+        print("  rediscover, without the ones played lately:", (got(out)["rediscover"][0], sorted(got(out)["rediscover"][1]), got(out)["rediscover"][2]))
+        os.environ["LISTENBRAINZ_USER"] = "quiet"
+        out = await PM.PlaylistMonitor().run(); print("  no listens on ListenBrainz at all:", got(out)["favourites"], "| similar:", got(out)["similar"], "| day recorded:", out["note"] == "")
+        PLAYED[:] = [played("Aphex Twin", 9, 1)]
+        out = await PM.PlaylistMonitor().run(); print("  only an artist without a MusicBrainz id:", {k: v[2] for k, v in got(out).items()})
+        PLAYED[:] = [played("Aphex Twin", 9, 200)]
+        out = await PM.PlaylistMonitor().run(); print("  only plays of long ago:", out["note"])
+        os.environ["LISTENBRAINZ_USER"] = "listener"
+        PLAYED[:] = [played("Hammock", 2, 1)]; MODE["lb_fail"] = True; keep = {pid: list(p["entries"]) for pid, p in PLAYLISTS.items()}
+        failing = PM.PlaylistMonitor(); out = await failing.run()
+        print("  ListenBrainz fails: not used instead:", out["note"], "| nothing changed:", {pid: p["entries"] for pid, p in PLAYLISTS.items()} == keep, "| tried again in:", round((failing.state["next"] - time.time()) / 60), "minutes")
+        MODE["lb_fail"] = False; MODE["nostats"] = False
+        lib = P.Library([{"Name": f"Band {n}", "Id": f"b{n}"} for n in range(20)])
+        many = [{"name": f"Band {n}", "plays": 1, "mbid": ""} for n in range(20)]
+        print("  fills the places left and no more:", [a["name"] for a in P.added_artists(many[:3] + [{"name": "Unowned", "mbid": ""}], many, lib, 5)], "| a full mix:", P.added_artists(many[:6], many, lib, 5))
+        print("  a track without artists, plays or a date:", P.played_artists([{"Id": "x"}, {"Artists": ["Band 1"]}], lib, lifetime=True), P.played_since([{"Id": "x"}, {"UserData": None}], "2026"))
+        PLAYED.clear()
 
         print("== too few tracks ==")
         keep = {pid: numbers(pid) for pid in PLAYLISTS}; MODE["few"] = True

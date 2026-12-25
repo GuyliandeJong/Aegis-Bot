@@ -7,9 +7,7 @@ date; an item moves to the release notes when it is merged.
 
 ## Planned
 
-**A play-count fallback for the daily mixes.** The mixes read your
-listening from ListenBrainz. For listening that never reaches it, Jellyfin
-keeps a play count per track, which could seed the mixes. Not started.
+Nothing at the moment.
 
 ## Blocked
 
@@ -23,7 +21,9 @@ slash commands and interactions yet. This moves when Fluxer adds them.
 create and refill have run on a real server. Daily Jams has not: the
 ListenBrainz calls for it (`playlists/createdfor` and `playlist/<id>`) were
 checked against ListenBrainz's source only, and ListenBrainz makes the
-playlist only once it has some listening.
+playlist only once it has some listening. Neither have Jellyfin's play
+counts as a second source for the mixes: how Jellyfin sorts and dates them
+was checked against its source only.
 
 **GameVault packing.** Packing finished downloads, the backlog and new
 games have run on a real library. Not yet run there: deleting lower

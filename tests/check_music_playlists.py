@@ -160,7 +160,7 @@ async def items(request):
         key = (lambda t: t["UserData"]["LastPlayedDate"]) if q["SortBy"] == "DatePlayed" else (lambda t: t["UserData"]["PlayCount"])
         return web.json_response({"Items": sorted(PLAYED, key=key, reverse=True)[:int(q["Limit"])]})
     LOG.append(("tracks", q["ArtistIds"], q["Limit"], q["UserId"]))
-    count = 1 if MODE["few"] else int(q["Limit"])
+    count = 1 if MODE["few"] else MODE.get("owns") or int(q["Limit"])
     return web.json_response({"Items": [{"Id": f"{q['ArtistIds']}-t{n}", "Name": f"Track {n}"} for n in range(1, count + 1)]})
 
 
@@ -209,12 +209,18 @@ def numbers(playlist):
     return sorted(i for _, i in PLAYLISTS[playlist]["entries"])
 
 
+async def refresh(request):
+    LOG.append(("cover", request.match_info["id"], dict(request.query)))
+    return web.Response(status=500 if MODE.get("cover_fail") else 204)
+
+
 async def main():
     app = web.Application()
     app.add_routes([
         web.get("/1/user/{user}/listens", listens), web.get("/1/stats/user/{user}/artists", stats), web.get("/labs/similar-artists/json", similar), web.get("/1/popularity/top-release-groups-for-artist/{mbid}", popularity),
         web.get("/jf/Users", users), web.get("/jf/Artists", artists), web.get("/jf/Items", items), web.post("/jf/Playlists", create),
         web.get("/jf/Playlists/{id}/Items", playlist_items), web.post("/jf/Playlists/{id}/Items", add_items), web.delete("/jf/Playlists/{id}/Items", remove_items),
+        web.post("/jf/Items/{id}/Refresh", refresh),
     ])
     runner = web.AppRunner(app); await runner.setup(); await web.TCPSite(runner, "127.0.0.1", PORT).start()
     day = lambda d, h=5: datetime(2026, 12, d, h, 0)
@@ -244,7 +250,7 @@ async def main():
         print("  note:", repr(out["note"]), "| playlists:", sorted(p["name"] for p in PLAYLISTS.values()))
         create_calls = [e[1] for e in LOG if e[0] == "create"]
         print("  create body:", {k: v for k, v in create_calls[0].items() if k != "Ids"}, "| ids sent:", len(create_calls[0]["Ids"]))
-        print("  tracks asked of each artist (size shared out, 3 at least, 10 at most), for the user:", sorted({(e[2], e[3]) for e in LOG if e[0] == "tracks"}))
+        print("  tracks asked of each artist, for the user:", sorted({(e[2], e[3]) for e in LOG if e[0] == "tracks"}))
         favourites = PLAYLISTS[monitor.state["ids"]["favourites"]]
         print("  your artists hold only owned ones:", sorted({i.split("-")[0] for _, i in favourites["entries"]}), "| ids stored:", sorted(monitor.state["ids"]))
         print("  similar:", sorted({i.split("-")[0] for _, i in PLAYLISTS[monitor.state['ids']['similar']]['entries']}), "| rediscover:", sorted({i.split("-")[0] for _, i in PLAYLISTS[monitor.state['ids']['rediscover']]['entries']}))
@@ -255,7 +261,18 @@ async def main():
         out = await PM.PlaylistMonitor().run()
         print("  notes:", [m["note"] for m in out["mixes"].values()], "| playlists made in all:", len(PLAYLISTS), "| creates:", sum(e[0] == "create" for e in LOG))
         print("  same ids, old entries removed, no doubles:", all(len(p["entries"]) == len({i for _, i in p["entries"]}) for p in PLAYLISTS.values()), "|", sorted(len(p["entries"]) for p in PLAYLISTS.values()))
-        print("  the same tracks again: nothing added or removed:", [e[0] for e in LOG if e[0] in {"add", "remove"}] == [])
+        print("  no track of the night before:", {out["mixes"][k]["name"]: not set(before[pid]) & set(numbers(pid)) for k, pid in PM.PlaylistMonitor().state["ids"].items()})
+        covers = [e for e in LOG if e[0] == "cover"]
+        print("  covers made again, after the tracks:", sorted(e[1] for e in covers) == sorted(PLAYLISTS), "|", covers[0][2], "| last:", LOG[-1][0])
+        MODE["cover_fail"] = True; out = await PM.PlaylistMonitor().run(); MODE["cover_fail"] = False
+        print("  a cover that is not made does not fail the night:", [(m["note"], m.get("failed")) for m in out["mixes"].values()], repr(out["note"]))
+
+        print("== a small library ==")
+        MODE["owns"] = 5; first = await PM.PlaylistMonitor().run(); pid = PM.PlaylistMonitor().state["ids"]["favourites"]; old = numbers(pid)
+        out = await PM.PlaylistMonitor().run(); now = [i for _e, i in PLAYLISTS[pid]["entries"]]; new = [i for i in now if i not in old]
+        print("  15 tracks for a mix of 10:", len(now), "tracks,", len(new), "new:", out["mixes"]["favourites"]["note"], "| the new ones on top:", now[:len(new)] == new)
+        MODE["owns"] = 0
+        print("  chosen last when they were in it:", [t["Id"] for t in P.fresh_first([{"Id": n} for n in "abcd"], {"a", "c"})])
 
         print("== a refill that shares tracks with the playlist ==")
         S = JellyfinService()
@@ -264,8 +281,10 @@ async def main():
         LOG.clear()
         ok = await S.replace_playlist("Home", "u1", made, ["t2", "t3", "t4", "t5"], entries)
         after = await S.playlist_entries("Home", "u1", made)
-        print("  ok:", ok, "| now holds:", sorted(i for i, _e in after), "| added:", [e[3] for e in LOG if e[0] == "add"], "| removed:", [e[1] for e in LOG if e[0] == "remove"], "| added as the owner:", {e[2] for e in LOG if e[0] == "add"})
+        print("  ok:", ok, "| now holds, new ones first:", [i for i, _e in after], "| added:", [e[3] for e in LOG if e[0] == "add"], "| removed:", [e[1] for e in LOG if e[0] == "remove"], "| added as the owner:", {e[2] for e in LOG if e[0] == "add"})
         again = await S.replace_playlist("Home", "u1", made, ["t5", "t4", "t2", "t3"], await S.playlist_entries("Home", "u1", made))
+        LOG.clear(); unchanged = await S.replace_playlist("Home", "u1", made, ["t5", "t4", "t2", "t3"], await S.playlist_entries("Home", "u1", made))
+        print("  nothing new: nothing moved:", unchanged, [e[0] for e in LOG if e[0] in {"add", "remove"}])
         print("  the same tracks in another order:", again, "|", sorted(i for i, _e in await S.playlist_entries("Home", "u1", made)))
         PLAYLISTS[made]["entries"].append(entry("t2"))
         await S.replace_playlist("Home", "u1", made, ["t2", "t3", "t4", "t5"], await S.playlist_entries("Home", "u1", made))

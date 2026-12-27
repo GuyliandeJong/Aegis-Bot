@@ -596,6 +596,7 @@ tried again in an hour.
 Tracks come only from the library: an artist is found by its MusicBrainz id
 when Jellyfin has one, otherwise by its name (case, accents and punctuation
 ignored). Each artist adds three random tracks, one artist after the other,
+tracks that were not in the mix the night before first,
 up to `MUSIC_PLAYLISTS_SIZE` tracks (default 30, 10 to 100). With few artists
 in the library each adds more (the size shared out, at most ten) so the mix
 can still reach its size: three artists give ten tracks of each for a mix of
@@ -603,10 +604,12 @@ thirty. A mix can still fall short when the artists have fewer tracks than
 that. A mix with fewer than five tracks is left as it was.
 
 The playlists are created the first time and refilled after, so a playlist
-pinned in Symfonium or Feishin stays. The tracks that are new are added
-before the ones that are no longer wanted are removed; a track that stays
-is left where it is, because Jellyfin does not add a track that is already
-in a playlist. If the stored playlist is gone, the bot looks for the
+pinned in Symfonium or Feishin stays. The new tracks are on top; tracks that
+were in the mix the night before only return when the artists have too few
+others, and then come last. The new tracks go in before the old ones come
+out, so a refused call leaves the old list intact. Jellyfin makes a
+playlist's cover once and keeps it, so the bot has it made again after each
+refill; a cover you set on one of these playlists yourself is replaced. If the stored playlist is gone, the bot looks for the
 user's playlist with that name before it makes another. It changes nothing
 but these three playlists, and a playlist of someone else with the same name
 is never touched. Nothing is posted when a night goes well; a night that
@@ -616,7 +619,8 @@ them now and lists what each got.
 
 **Daily Jams.** In the same run the bot copies the newest "Daily Jams"
 playlist that ListenBrainz made for you into a Jellyfin playlist called
-**Daily Jams**, in ListenBrainz's order, with the tracks you own. A track
+**Daily Jams**, in ListenBrainz's order (tracks that were in the last one
+after the new ones), with the tracks you own. A track
 is found by its artist (the MusicBrainz id when Jellyfin has one, else
 every library artist named in the artist credit, so "A feat. B" counts for
 both) and its title, with case, accents, punctuation and bracketed parts

@@ -72,6 +72,10 @@ class PlaylistMonitor(BaseMonitor):
     # How long to wait after a run that could not finish.
     RETRY = 3600
 
+    # Random tracks read per artist, to have enough that were not in the
+    # mix last night.
+    CHOICE = 100
+
     # Library tracks read per artist to find the Daily Jams tracks among.
     ARTIST_TRACKS = 1000
 
@@ -235,16 +239,24 @@ class PlaylistMonitor(BaseMonitor):
                 mix["note"] = "none of the artists is in the library"
                 continue
 
+            try:
+                playlist = await self._current(service, primary.name, user_id, key, name)
+            except JellyfinDownloadError as ex:
+                mix["note"] = str(ex)
+                mix["failed"] = True
+                continue
+
+            before = {item for item, _entry in playlist[1] or []}
             pools, used = [], []
 
             artists = artists[: self.SEEDS]
             per_artist = playlists.per_artist_for(len(artists), size)
 
             for artist in artists:
-                tracks = await service.artist_tracks(primary.name, artist["Id"], user_id, per_artist)
+                tracks = await service.artist_tracks(primary.name, artist["Id"], user_id, self.CHOICE)
 
                 if tracks:
-                    pools.append(tracks)
+                    pools.append(playlists.fresh_first(tracks, before))
                     used.append(str(artist.get("Name") or ""))
 
             chosen = playlists.interleave(pools, size, per_artist)
@@ -256,7 +268,7 @@ class PlaylistMonitor(BaseMonitor):
                 continue
 
             try:
-                mix["note"] = await self._write(service, primary.name, user_id, key, name, [t["Id"] for t in chosen])
+                mix["note"] = await self._write(service, primary.name, user_id, key, name, [t["Id"] for t in chosen], playlist)
             except JellyfinDownloadError as ex:
                 mix["note"] = str(ex)
                 mix["failed"] = True
@@ -414,7 +426,8 @@ class PlaylistMonitor(BaseMonitor):
             return
 
         try:
-            mix["note"] = await self._write(service, server, user_id, key, name, ids)
+            playlist = await self._current(service, server, user_id, key, name)
+            mix["note"] = await self._write(service, server, user_id, key, name, ids, playlist)
         except JellyfinDownloadError as ex:
             mix["note"] = str(ex)
             mix["failed"] = True
@@ -423,8 +436,8 @@ class PlaylistMonitor(BaseMonitor):
         if lacking:
             mix["note"] += f"; {lacking} of its {len(tracks)} tracks are not in your library"
 
-    async def _write(self, service, server: str, user_id: str, key: str, name: str, ids: list[str]) -> str:
-        """Fill the playlist, creating it the first time. Returns what was done; raises when it could not be."""
+    async def _current(self, service, server: str, user_id: str, key: str, name: str) -> tuple[str, list | None]:
+        """The playlist's id and entries; the entries are None when there is no such playlist yet."""
         playlist_id = str(self.state["ids"].get(key) or "")
         entries = await service.playlist_entries(server, user_id, playlist_id) if playlist_id else None
 
@@ -434,6 +447,14 @@ class PlaylistMonitor(BaseMonitor):
             playlist_id = await service.find_playlist(server, user_id, name) or ""
             entries = await service.playlist_entries(server, user_id, playlist_id) if playlist_id else None
 
+        return playlist_id, entries
+
+    async def _write(
+        self, service, server: str, user_id: str, key: str, name: str, ids: list[str], playlist: tuple[str, list | None]
+    ) -> str:
+        """Fill the playlist, creating it the first time. Returns what was done; raises when it could not be."""
+        playlist_id, entries = playlist
+
         if entries is None:
             created = await service.create_playlist(server, user_id, name, ids)
 
@@ -441,6 +462,7 @@ class PlaylistMonitor(BaseMonitor):
                 raise JellyfinDownloadError("the playlist could not be created")
 
             self.state["ids"][key] = created
+            logger.info("[MusicPlaylists] %s: created with %d tracks.", name, len(ids))
             return "created"
 
         self.state["ids"][key] = playlist_id
@@ -448,4 +470,11 @@ class PlaylistMonitor(BaseMonitor):
         if not await service.replace_playlist(server, user_id, playlist_id, ids, entries):
             raise JellyfinDownloadError("the playlist could not be updated")
 
-        return "updated"
+        new = len(set(ids) - {item for item, _entry in entries})
+        logger.info("[MusicPlaylists] %s: %d tracks, %d of them new since the last run.", name, len(ids), new)
+
+        # Only the picture: the tracks are right without it.
+        if new and not await service.rebuild_cover(server, playlist_id):
+            logger.warning("[MusicPlaylists] Jellyfin did not rebuild the cover of %s.", name)
+
+        return f"updated, {new} new"

@@ -524,52 +524,62 @@ class JellyfinService:
         old_entries: list[tuple[str, str]],
     ) -> bool:
         """
-        Make a playlist hold `ids`: the tracks that are not in it yet go in
-        first, so a failed call leaves the old list intact, then the entries
-        that are not wanted any more come out. A track that is wanted and
-        already there stays: Jellyfin ignores a track that is already in a
-        playlist when it is added, so taking out "all the old entries" would
-        take it out for good.
+        Make a playlist hold `ids`, the new tracks on top. They go in first,
+        so a refused call leaves the old list intact; then the old entries
+        come out, and the wanted tracks among them go in again at the end.
+        (Jellyfin ignores a track that is still in the playlist when it is
+        added.) With no new tracks only the unwanted entries come out.
         """
         quoted = quote(playlist_id, safe="")
-        wanted = set(ids)
+        wanted = list(dict.fromkeys(ids))
         present = {item for item, _entry in old_entries}
-        to_add = [i for i in dict.fromkeys(ids) if i not in present]
+        fresh = [i for i in wanted if i not in present]
+        again = [i for i in wanted if i in present] if fresh else []
         seen: set[str] = set()
         to_remove: list[str] = []
 
         for item, entry in old_entries:
-            # Not wanted any more, or a second copy of one that is.
-            if item not in wanted or item in seen:
+            # Moved to the end, not wanted any more, or a second copy.
+            if fresh or item not in wanted or item in seen:
                 to_remove.append(entry)
 
             seen.add(item)
 
-        for start in range(0, len(to_add), 50):
-            status, _ = await self._request_json(
-                server_name,
-                "POST",
-                f"/Playlists/{quoted}/Items?"
-                + urlencode({"ids": ",".join(to_add[start:start + 50]), "userId": user_id}),
-                timeout=60,
-            )
+        async def send(method: str, name: str, values: list[str], **extra) -> bool:
+            for start in range(0, len(values), 50):
+                status, _ = await self._request_json(
+                    server_name,
+                    method,
+                    f"/Playlists/{quoted}/Items?" + urlencode({name: ",".join(values[start:start + 50]), **extra}),
+                    timeout=60,
+                )
 
-            if status not in {200, 204}:
-                return False
+                if status not in {200, 204}:
+                    return False
 
-        for start in range(0, len(to_remove), 50):
-            status, _ = await self._request_json(
-                server_name,
-                "DELETE",
-                f"/Playlists/{quoted}/Items?"
-                + urlencode({"entryIds": ",".join(to_remove[start:start + 50])}),
-                timeout=60,
-            )
+            return True
 
-            if status not in {200, 204}:
-                return False
+        return (
+            await send("POST", "ids", fresh, userId=user_id)
+            and await send("DELETE", "entryIds", to_remove)
+            and await send("POST", "ids", again, userId=user_id)
+        )
 
-        return True
+    async def rebuild_cover(self, server_name: str, item_id: str) -> bool:
+        """
+        Have Jellyfin make a playlist's cover again from its tracks. It
+        makes one once and keeps it when the tracks change; only a full
+        refresh of the item makes a new one.
+        """
+        status, _ = await self._request_json(
+            server_name,
+            "POST",
+            f"/Items/{quote(item_id, safe='')}/Refresh?"
+            + urlencode({"metadataRefreshMode": "FullRefresh", "imageRefreshMode": "Default"}),
+            timeout=30,
+        )
+
+        return status in {200, 204}
 
     # ------------------------------------------------------------
     # Downloading from another Jellyfin server

@@ -85,6 +85,11 @@ def missing(wanted: list[dict], library: Library) -> list[dict]:
     return found
 
 
+def fresh_first(tracks: list[dict], before: set[str]) -> list[dict]:
+    """The tracks in the same order, but those that were in the mix last time (`before`, ids) at the end."""
+    return sorted(tracks, key=lambda track: track.get("Id") in before)
+
+
 def interleave(pools: list[list[dict]], size: int, per_artist: int = PER_ARTIST, rng: random.Random | None = None) -> list[dict]:
     """
     One track from each artist in turn (no artist more than `per_artist`

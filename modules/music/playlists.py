@@ -19,16 +19,9 @@ JAMS = ("jams", "Daily Jams")
 # A mix with fewer tracks than this is not written; yesterday's stays.
 MINIMUM = 5
 
-# Most tracks of one artist in one mix, when there are artists enough.
-PER_ARTIST = 3
-
-# With few artists a mix takes more of each to reach its size, but never more than this.
+# Most tracks of one artist in one mix, so that a mix of few artists does not
+# become a mix of one.
 MOST_PER_ARTIST = 10
-
-
-def per_artist_for(artists: int, size: int) -> int:
-    """Tracks to take of each artist: PER_ARTIST, or more when few artists would leave the mix short of `size`."""
-    return min(MOST_PER_ARTIST, max(PER_ARTIST, -(-size // max(1, artists))))
 
 
 class Library:
@@ -90,38 +83,39 @@ def fresh_first(tracks: list[dict], before: set[str]) -> list[dict]:
     return sorted(tracks, key=lambda track: track.get("Id") in before)
 
 
-def interleave(pools: list[list[dict]], size: int, per_artist: int = PER_ARTIST, rng: random.Random | None = None) -> list[dict]:
+def interleave(
+    pools: list[list[dict]], size: int, per_artist: int = MOST_PER_ARTIST, rng: random.Random | None = None
+) -> list[dict]:
     """
-    One track from each artist in turn (no artist more than `per_artist`
-    times), a track only once, up to `size`, with the order shuffled a
-    little so the first artist is not always first.
+    One track from each artist in turn, a track only once, up to `size`.
+    An artist who runs out leaves the places to the others, up to
+    `per_artist` tracks each. The order within a round is shuffled so the
+    first artist is not always first.
     """
     rng = rng or random.Random()
     queues = [list(pool)[:per_artist] for pool in pools]
-    chosen, seen = [], set()
+    chosen: list[dict] = []
+    seen: set[str] = set()
 
     while len(chosen) < size and any(queues):
+        part = []
+
         for queue in queues:
             while queue:
                 track = queue.pop(0)
 
                 if track.get("Id") and track["Id"] not in seen:
                     seen.add(track["Id"])
-                    chosen.append(track)
+                    part.append(track)
                     break
 
-            if len(chosen) >= size:
+            if len(chosen) + len(part) >= size:
                 break
 
-    # Keep the rounds together but not their order: the first round is the
-    # one with the most artists, so it is shuffled as a block.
-    block = max(1, len(pools))
-    rounds = [chosen[i:i + block] for i in range(0, len(chosen), block)]
-
-    for part in rounds:
         rng.shuffle(part)
+        chosen += part
 
-    return [track for part in rounds for track in part]
+    return chosen
 
 
 def seeds(recent: list[dict], limit: int = 15) -> list[dict]:

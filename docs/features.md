@@ -595,13 +595,12 @@ tried again in an hour.
 
 Tracks come only from the library: an artist is found by its MusicBrainz id
 when Jellyfin has one, otherwise by its name (case, accents and punctuation
-ignored). Each artist adds three random tracks, one artist after the other,
-tracks that were not in the mix the night before first,
-up to `MUSIC_PLAYLISTS_SIZE` tracks (default 30, 10 to 100). With few artists
-in the library each adds more (the size shared out, at most ten) so the mix
-can still reach its size: three artists give ten tracks of each for a mix of
-thirty. A mix can still fall short when the artists have fewer tracks than
-that. A mix with fewer than five tracks is left as it was.
+ignored). The artists add one random track each in turn, tracks that were
+not in the mix the night before first, until the mix has
+`MUSIC_PLAYLISTS_SIZE` tracks (default 30, 10 to 100). An artist with few
+tracks leaves the places to the others, up to ten tracks of one artist, so a
+mix only falls short when all its artists together have too few. A mix with
+fewer than five tracks is left as it was.
 
 The playlists are created the first time and refilled after, so a playlist
 pinned in Symfonium or Feishin stays. The new tracks are on top; tracks that

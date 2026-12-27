@@ -2007,7 +2007,7 @@ EXPECTED = {
         "  asked: 200 | the token was sent: True",
         "  no listens: []",
         "== choosing ==",
-        "  tracks of each artist for a mix of 30: {0: 10, 1: 10, 3: 10, 5: 6, 10: 3, 40: 3}",
+        "  a mix of 30, tracks of each artist when they own enough: [6, 6, 6, 6, 6] | three own little, the others fill it: [8, 2, 1, 8, 3, 8] | at most 10 of one: [10, 2] [10]",
         "  by id, though the name differs: A6 | by name, any case or accents: A5 A1 | not there: None",
         "  the id is trusted over the name: A1",
         "  owned, in order, once: ['A2', 'A1']",

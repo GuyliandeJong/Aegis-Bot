@@ -236,7 +236,8 @@ async def main():
         os.environ["LISTENBRAINZ_USER"] = "quiet"; print("  no listens:", await ListenBrainzService().recent_artists(200)); os.environ["LISTENBRAINZ_USER"] = "listener"
 
         print("== choosing ==")
-        print("  tracks of each artist for a mix of 30:", {n: P.per_artist_for(n, 30) for n in (0, 1, 3, 5, 10, 40)})
+        share = lambda *owned: [sum(t["Id"][0] == "abcdefgh"[a] for t in P.interleave([[{"Id": f"{'abcdefgh'[a]}{n}"} for n in range(c)] for a, c in enumerate(owned)], 30)) for a in range(len(owned))]
+        print("  a mix of 30, tracks of each artist when they own enough:", share(40, 40, 40, 40, 40), "| three own little, the others fill it:", share(40, 2, 1, 40, 3, 40), "| at most 10 of one:", share(40, 2), share(40))
         library = P.Library(ARTISTS)
         print("  by id, though the name differs:", library.find("Boards of Canada", "boc")["Id"], "| by name, any case or accents:", library.find("hammock")["Id"], library.find("Solar  Fields!")["Id"], "| not there:", library.find("Nobody Owns", "no"))
         print("  the id is trusted over the name:", library.find("Tycho", "sf")["Id"])

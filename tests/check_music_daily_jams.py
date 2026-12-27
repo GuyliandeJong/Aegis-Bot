@@ -165,6 +165,11 @@ def jams_playlist():
     return next((p for p in PLAYLISTS.values() if p["name"] == "Daily Jams"), None)
 
 
+async def remove_cover(request):
+    LOG.append(("cover removed", request.match_info["id"]))
+    return web.Response(status=204)
+
+
 async def refresh(request):
     LOG.append(("cover", request.match_info["id"], dict(request.query)))
     return web.Response(status=500 if MODE.get("cover_fail") else 204)
@@ -177,7 +182,7 @@ async def main():
         web.get("/1/user/{user}/listens", listens), web.get("/1/stats/user/{user}/artists", stats), web.get("/labs/similar-artists/json", similar),
         web.get("/jf/Users", users), web.get("/jf/Artists", artists), web.get("/jf/Items", items), web.post("/jf/Playlists", create),
         web.get("/jf/Playlists/{id}/Items", playlist_items), web.post("/jf/Playlists/{id}/Items", add_items), web.delete("/jf/Playlists/{id}/Items", remove_items),
-        web.post("/jf/Items/{id}/Refresh", refresh),
+        web.post("/jf/Items/{id}/Refresh", refresh), web.delete("/jf/Items/{id}/Images/Primary", remove_cover),
     ])
     runner = web.AppRunner(app); await runner.setup(); await web.TCPSite(runner, "127.0.0.1", PORT).start()
     try:

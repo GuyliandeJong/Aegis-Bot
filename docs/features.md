@@ -607,10 +607,11 @@ The playlists are created the first time and refilled after, so a playlist
 pinned in Symfonium or Feishin stays. The new tracks are on top; tracks that
 were in the mix the night before only return when the artists have too few
 others, and then come last. The new tracks go in before the old ones come
-out, so a refused call leaves the old list intact. Jellyfin makes a
-playlist's cover once and keeps it, so the bot has it made again after each
-refill; a cover you set on one of these playlists yourself is replaced. If the stored playlist is gone, the bot looks for the
-user's playlist with that name before it makes another. It changes nothing
+out, so the list is never empty; a refill that fails halfway is done again
+an hour later. Jellyfin makes a playlist's cover once and keeps it, so the
+bot removes it after each refill and has it made again; a cover you set on
+one of these playlists yourself is replaced. If the stored playlist is gone,
+the bot looks for the user's playlist with that name before it makes another. It changes nothing
 but these three playlists, and a playlist of someone else with the same name
 is never touched. Nothing is posted when a night goes well; a night that
 fails (ListenBrainz or Jellyfin does not answer, a playlist cannot be

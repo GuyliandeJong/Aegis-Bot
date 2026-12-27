@@ -209,6 +209,11 @@ def numbers(playlist):
     return sorted(i for _, i in PLAYLISTS[playlist]["entries"])
 
 
+async def remove_cover(request):
+    LOG.append(("cover removed", request.match_info["id"]))
+    return web.Response(status=204)
+
+
 async def refresh(request):
     LOG.append(("cover", request.match_info["id"], dict(request.query)))
     return web.Response(status=500 if MODE.get("cover_fail") else 204)
@@ -220,7 +225,7 @@ async def main():
         web.get("/1/user/{user}/listens", listens), web.get("/1/stats/user/{user}/artists", stats), web.get("/labs/similar-artists/json", similar), web.get("/1/popularity/top-release-groups-for-artist/{mbid}", popularity),
         web.get("/jf/Users", users), web.get("/jf/Artists", artists), web.get("/jf/Items", items), web.post("/jf/Playlists", create),
         web.get("/jf/Playlists/{id}/Items", playlist_items), web.post("/jf/Playlists/{id}/Items", add_items), web.delete("/jf/Playlists/{id}/Items", remove_items),
-        web.post("/jf/Items/{id}/Refresh", refresh),
+        web.post("/jf/Items/{id}/Refresh", refresh), web.delete("/jf/Items/{id}/Images/Primary", remove_cover),
     ])
     runner = web.AppRunner(app); await runner.setup(); await web.TCPSite(runner, "127.0.0.1", PORT).start()
     day = lambda d, h=5: datetime(2026, 12, d, h, 0)
@@ -263,7 +268,7 @@ async def main():
         print("  same ids, old entries removed, no doubles:", all(len(p["entries"]) == len({i for _, i in p["entries"]}) for p in PLAYLISTS.values()), "|", sorted(len(p["entries"]) for p in PLAYLISTS.values()))
         print("  no track of the night before:", {out["mixes"][k]["name"]: not set(before[pid]) & set(numbers(pid)) for k, pid in PM.PlaylistMonitor().state["ids"].items()})
         covers = [e for e in LOG if e[0] == "cover"]
-        print("  covers made again, after the tracks:", sorted(e[1] for e in covers) == sorted(PLAYLISTS), "|", covers[0][2], "| last:", LOG[-1][0])
+        print("  covers made again, after the tracks:", sorted(e[1] for e in covers) == sorted(PLAYLISTS), "|", covers[0][2], "| last two calls:", [e[0] for e in LOG[-2:]])
         MODE["cover_fail"] = True; out = await PM.PlaylistMonitor().run(); MODE["cover_fail"] = False
         print("  a cover that is not made does not fail the night:", [(m["note"], m.get("failed")) for m in out["mixes"].values()], repr(out["note"]))
 

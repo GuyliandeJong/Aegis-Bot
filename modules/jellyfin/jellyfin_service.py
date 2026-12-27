@@ -525,8 +525,9 @@ class JellyfinService:
     ) -> bool:
         """
         Make a playlist hold `ids`, the new tracks on top. They go in first,
-        so a refused call leaves the old list intact; then the old entries
+        so if that is refused the old list is intact; then the old entries
         come out, and the wanted tracks among them go in again at the end.
+        If one of those is refused the list is incomplete until the retry.
         (Jellyfin ignores a track that is still in the playlist when it is
         added.) With no new tracks only the unwanted entries come out.
         """
@@ -568,18 +569,26 @@ class JellyfinService:
     async def rebuild_cover(self, server_name: str, item_id: str) -> bool:
         """
         Have Jellyfin make a playlist's cover again from its tracks. It
-        makes one once and keeps it when the tracks change; only a full
-        refresh of the item makes a new one.
+        makes one when there is none and keeps it when the tracks change, so
+        the old one is removed first. Not a full refresh: that also reads
+        the tracks again from Jellyfin's saved copy of the playlist.
         """
-        status, _ = await self._request_json(
-            server_name,
-            "POST",
-            f"/Items/{quote(item_id, safe='')}/Refresh?"
-            + urlencode({"metadataRefreshMode": "FullRefresh", "imageRefreshMode": "Default"}),
-            timeout=30,
-        )
+        quoted = quote(item_id, safe="")
 
-        return status in {200, 204}
+        for method, path in (
+            ("DELETE", f"/Items/{quoted}/Images/Primary"),
+            (
+                "POST",
+                f"/Items/{quoted}/Refresh?"
+                + urlencode({"metadataRefreshMode": "Default", "imageRefreshMode": "Default"}),
+            ),
+        ):
+            status, _ = await self._request_json(server_name, method, path, timeout=30)
+
+            if status not in {200, 204}:
+                return False
+
+        return True
 
     # ------------------------------------------------------------
     # Downloading from another Jellyfin server

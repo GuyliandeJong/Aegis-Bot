@@ -2028,7 +2028,7 @@ EXPECTED = {
         "  notes: ['updated, 10 new', 'updated, 10 new', 'updated, 10 new'] | playlists made in all: 3 | creates: 0",
         "  same ids, old entries removed, no doubles: True | [10, 10, 10]",
         "  no track of the night before: {'Daily Mix - Your Artists': True, 'Daily Mix - Similar': True, 'Daily Mix - Rediscover': True}",
-        "  covers made again, after the tracks: True | {'metadataRefreshMode': 'FullRefresh', 'imageRefreshMode': 'Default'} | last: cover",
+        "  covers made again, after the tracks: True | {'metadataRefreshMode': 'Default', 'imageRefreshMode': 'Default'} | last two calls: ['cover removed', 'cover']",
         "  a cover that is not made does not fail the night: [('updated, 10 new', None), ('updated, 10 new', None), ('updated, 10 new', None)] ''",
         "== a small library ==",
         "  15 tracks for a mix of 10: 10 tracks, 5 new: updated, 5 new | the new ones on top: True",

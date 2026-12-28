@@ -322,6 +322,12 @@ there when it gets such a check.
   `_download()` with the discovery run, so one weekly limit, one record of
   picks (`data/music_discovery_state.json`) and one set of release checks
   cover both.
+  `RotationMonitor` (`rotation_monitor.py`, the choosing in `rotation.py`)
+  deletes old picks through `QBittorrentService.delete_torrent`. It writes
+  `data/music_rotation_state.json`, and `/music keep` writes
+  `data/music_keep.json`: two files, so neither overwrites the other. The
+  albums it will delete are held back from the seeding cleanup through
+  `modules/torrents/held_torrents.py`. Checked against fakes only.
 - `modules/minecraft/minecraft_service.py` speaks the Minecraft Java Edition
   Server List Ping with asyncio streams (no library): handshake with
   next state 1, status request, then ping/pong for the latency (the

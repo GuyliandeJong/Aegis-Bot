@@ -11,6 +11,7 @@ from modules.torrents.torrent.cleanup import (
     seeded_enough,
 )
 from core.base_monitor import BaseMonitor
+from modules.torrents.held_torrents import without_held
 from modules.general.weekly_summary_monitor import DAYS
 from modules.torrents.qbittorrent_service import QBittorrentService
 from utils.formatting import format_bytes, format_compact_duration
@@ -112,7 +113,7 @@ class SeedCleanupMonitor(BaseMonitor):
         finally:
             await service.close()
 
-        done = [t for t in seeded_enough(torrents) if t.get("hash")]
+        done = [t for t in seeded_enough(without_held(torrents)) if t.get("hash")]
 
         self.state["last_run"] = today
         self.save_state()

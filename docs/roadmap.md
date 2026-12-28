@@ -23,7 +23,8 @@ ListenBrainz calls for it (`playlists/createdfor` and `playlist/<id>`) were
 checked against ListenBrainz's source only, and ListenBrainz makes the
 playlist only once it has some listening. Neither have Jellyfin's play
 counts as a second source for the mixes: how Jellyfin sorts and dates them
-was checked against its source only.
+was checked against its source only. Nor has the rotation
+(`MUSIC_ROTATE_DAYS`), which deletes albums nobody liked.
 
 **GameVault packing.** Packing finished downloads, the backlog and new
 games have run on a real library. Not yet run there: deleting lower

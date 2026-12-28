@@ -28,6 +28,8 @@ off, and its commands and alerts do not exist.
 | `/gamevault status` | Whether GameVault is up, its version and how many games it holds | Everyone | gamevault |
 | `/gamevault search`, `/gamevault recent` | Games by title; the games added last | Everyone | gamevault |
 | `/music picks` | The albums the bot picked for you, and what is left of this week's limit | Everyone (private reply) | music |
+| `/music keep` | Keeps an album the bot downloaded, so the rotation does not delete it | Administrators | music |
+| `/music kept` | The albums and songs you like in Jellyfin, and what you kept | Everyone (private reply) | music |
 | `/music run` | Picks music now instead of waiting for the next run | Administrators | music |
 | `/gamevault reindex` | Makes GameVault read its games folder again | Administrators | gamevault |
 | `/jellyfin playing` | What is being played on your own Jellyfin server now: who, on which device, progress, and whether it transcodes and why | Administrators (private reply) | jellyfin |
@@ -558,6 +560,27 @@ still reported. `false` gives the same messages as for a download you added
 yourself. A torrent is marked when the bot adds it, so torrents added before
 this setting existed keep their messages.
 
+**Rotation.** With `MUSIC_ROTATE_DAYS` (14 to 365; 0, the default, is off)
+an album the music jobs downloaded is deleted after that many days, unless
+it is a keeper. It is one when `JELLYFIN_1_USER` likes the album or any
+song of it (the heart in Jellyfin and in the apps that use it), or after
+`/music keep`. One liked song keeps the whole album, because an album is one
+torrent. Once a day, from noon, the bot announces what leaves in three days
+and deletes what was announced and is still not a keeper; an album is never
+deleted without that message.
+
+- Only albums the music jobs downloaded, in the category Music and
+  complete. What you added yourself is never touched.
+- qBittorrent deletes the files, so the bot needs no access to the music
+  folder. Files Jellyfin added to the folder (lyrics, covers) can stay.
+- If qBittorrent or Jellyfin cannot be read, or the album is not found in
+  Jellyfin, nothing is deleted.
+- An album whose torrent was removed or moved to another category stays for
+  good. `/torrent cleanup` and its weekly suggestion leave out the albums
+  that will be deleted later, since removing the torrent would keep the files.
+- `/music picks` shows when each album leaves, `/music kept` what you like.
+  A deleted album is not downloaded again.
+
 `/music picks` shows the recent picks and what is left of the week;
 `/music run` (administrators) picks now, in the current mode. What the
 discovery reads of your listening is only the artist names, ids and play
@@ -712,7 +735,8 @@ with Previous and Next buttons. Torrents chosen on one page stay
 chosen on the others; **Choose all ✅** chooses every torrent that
 reached a target, on all pages at once (press again to clear). Remove
 them with or without their files;
-removing files asks for confirmation. Only administrators can use it,
+removing files asks for confirmation. Albums that the music rotation will
+delete later are left out. Only administrators can use it,
 and the reply is visible to them only.
 
 ```text
@@ -827,6 +851,7 @@ state changes.
 | Minecraft | Players joining and leaving (optional), watched servers down | 60 s |
 | GameVault | New games added to the library | 10 min |
 | Music discovery | Picks new albums from your ListenBrainz listening and downloads them | 10 min (picks once a day) |
+| Music rotation | Deletes downloaded albums after `MUSIC_ROTATE_DAYS` unless you like them | 15 min (runs once a day) |
 | Torrent | Completed downloads | 10 s |
 | Torrent health | Stalled (after `TORRENT_STALL_HOURS`, default 24), errored, stopped and resumed torrents | 10 s |
 | VPN | qBittorrent using the home address, or reporting no connection | 2 min |

@@ -8,10 +8,12 @@ from discord import app_commands
 from discord.ext import commands
 
 from core.notification_service import NotificationService
-from modules.music import discovery
+from modules.jellyfin.jellyfin_service import JellyfinDownloadError, JellyfinService
+from modules.music import discovery, rotation
 from modules.music.discovery_monitor import DiscoveryMonitor, GIB
 from modules.music.listenbrainz_service import ListenBrainzService
 from modules.music.playlist_monitor import PlaylistMonitor
+from modules.music.rotation_monitor import due_text
 from utils.permissions import is_admin
 from utils.formatting import format_bytes
 from utils.logger import logger
@@ -60,7 +62,7 @@ def guarded(command):
     return wrapper
 
 
-def picks_text(picked: list[dict], now: float, mode: str, albums: int, size: int, shown: int = 10) -> str:
+def picks_text(picked: list[dict], now: float, mode: str, albums: int, size: int, shown: int = 10, due=lambda pick: "") -> str:
     """The recent picks and what is left of this week's limit."""
     left_albums, left_bytes = discovery.room(picked, now, albums, size)
     head = {
@@ -79,9 +81,36 @@ def picks_text(picked: list[dict], now: float, mode: str, albums: int, size: int
             f"<t:{int(pick.get('time') or 0)}:d> **{discord.utils.escape_markdown(pick['artist'])}** — "
             f"{discord.utils.escape_markdown(pick['album'])} ({format_bytes(int(pick.get('size') or 0))})"
             + (f", because you play {because}" if because else "")
+            + (f" · {due(pick)}" if due(pick) else "")
         )
 
     return "\n".join(lines)
+
+
+def kept_text(liked: list[dict], by_hand: list[dict]) -> str:
+    """The albums you like, with the songs, as many as fit in a message."""
+    esc = discord.utils.escape_markdown
+    lines = []
+
+    for row in liked:
+        songs = ", ".join(esc(s) for s in row["songs"][:8]) + (f" and {len(row['songs']) - 8} more" if len(row["songs"]) > 8 else "")
+        what = " · ".join(filter(None, ["the whole album" if row["whole"] else "", songs]))
+        lines.append(f"**{esc(row['artist'])}** — {esc(row['album'])}: {what}")
+
+    lines += [f"**{esc(k['artist'])}** — {esc(k['album'])}: kept with /music keep" for k in by_hand]
+
+    if not lines:
+        return "Nothing yet. Like an album or a song in your music app, or use /music keep."
+
+    text = f"{len(lines)} album{'s' if len(lines) != 1 else ''} you like or keep:"
+
+    for index, line in enumerate(lines):
+        if len(text) + len(line) > 1900:
+            return text + f"\n…and {len(lines) - index} more."
+
+        text += "\n" + line
+
+    return text
 
 
 def mixes_text(outcome: dict) -> str:
@@ -133,14 +162,75 @@ class MusicCog(commands.Cog):
     @guarded
     async def picks(self, interaction: discord.Interaction):
         monitor = self._monitor()
+        state, kept = rotation.state(), rotation.kept()
         text = picks_text(
             monitor.state["picked"],
             time.time(),
             monitor.mode(),
             env.number("MUSIC_DISCOVERY_WEEKLY_ALBUMS", 5, low=0),
             env.number("MUSIC_DISCOVERY_WEEKLY_GB", 10, low=0) * GIB,
+            due=lambda pick: due_text(pick, state, kept),
         )
+
+        if len(text) > 2000:
+            text = text[:1990].rsplit("\n", 1)[0] + "\n…"
+
         await interaction.response.send_message(text, ephemeral=True)
+
+    @music.command(name="keep", description="Keep a downloaded album for good, or undo that (administrators).")
+    @app_commands.describe(album="An album the bot downloaded", undo="Let the album leave again when its time is over")
+    @guarded
+    async def keep(self, interaction: discord.Interaction, album: str, undo: bool = False):
+        if not is_admin(interaction.user):
+            await interaction.response.send_message("Only administrators can do that.", ephemeral=True)
+            return
+
+        pick = next((p for p in rotation.present() if p["hash"] == album), None)
+
+        if pick is None:
+            await interaction.response.send_message("Choose an album from the list; only albums the bot downloaded are in it.", ephemeral=True)
+            return
+
+        if undo:
+            rotation.unkeep(album)
+        else:
+            rotation.keep(pick, time.time())
+
+        name = f"**{discord.utils.escape_markdown(pick['artist'])}** — {discord.utils.escape_markdown(pick['album'])}"
+        text = f"{name} is no longer kept by hand." if undo else f"{name} is kept."
+
+        if not rotation.days():
+            text += " Nothing is deleted while the rotation is off (MUSIC_ROTATE_DAYS)."
+
+        await interaction.response.send_message(text, ephemeral=True)
+
+    @keep.autocomplete("album")
+    async def keep_choices(self, interaction: discord.Interaction, current: str):
+        kept, wanted = rotation.kept(), current.casefold()
+        names = [(f"{p['artist']} - {p['album']}"[:90] + (" (kept)" if p["hash"] in kept else ""), p["hash"]) for p in reversed(rotation.present())]
+
+        return [app_commands.Choice(name=name, value=value) for name, value in names if wanted in name.casefold()][:25]
+
+    @music.command(name="kept", description="Show the albums and songs you like in Jellyfin, and what you kept.")
+    @guarded
+    async def kept(self, interaction: discord.Interaction):
+        await interaction.response.defer(ephemeral=True)
+        service = JellyfinService()
+
+        try:
+            primary = service.primary_server()
+            user_id = await service.find_user_id(primary.name, primary.user) if primary and primary.user else None
+
+            if not user_id:
+                raise JellyfinDownloadError("The Jellyfin user (JELLYFIN_1_USER) was not found.")
+
+            text = kept_text(rotation.liked_albums(await service.liked_music(primary.name, user_id)), list(rotation.kept().values()))
+        except JellyfinDownloadError as ex:
+            text = str(ex)
+        finally:
+            await service.close()
+
+        await interaction.edit_original_response(content=text)
 
     @music.command(name="run", description="Pick music now instead of waiting for the next run (administrators).")
     @guarded

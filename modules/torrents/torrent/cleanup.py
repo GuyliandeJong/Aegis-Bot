@@ -6,6 +6,7 @@ import os
 
 import discord
 
+from modules.torrents.held_torrents import without_held
 from modules.torrents.qbittorrent_service import QBittorrentService
 from utils import seen, theme
 from utils.embeds import create_embed
@@ -653,7 +654,7 @@ class TorrentCleanupMixin:
         finally:
             await service.close()
 
-        finished = finished_torrents(torrents)
+        finished = finished_torrents(without_held(torrents))
 
         if not finished:
             await interaction.followup.send(

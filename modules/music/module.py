@@ -13,5 +13,6 @@ MODULE = Module(
     monitors=(
         "modules.music.discovery_monitor:DiscoveryMonitor",
         "modules.music.playlist_monitor:PlaylistMonitor",
+        "modules.music.rotation_monitor:RotationMonitor",
     ),
 )

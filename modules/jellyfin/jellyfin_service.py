@@ -438,6 +438,32 @@ class JellyfinService:
             timeout=60,
         )
 
+    async def liked_music(self, server_name: str, user_id: str) -> list[dict]:
+        """
+        The albums and tracks this user marked as a favourite, with their
+        path. Raises when they cannot be read, so that no answer is never
+        taken for "nothing is liked".
+        """
+        status, data = await self._request_json(
+            server_name,
+            "GET",
+            "/Items?"
+            + urlencode({
+                "IncludeItemTypes": "Audio,MusicAlbum",
+                "Recursive": "true",
+                "Filters": "IsFavorite",
+                "Fields": "Path",
+                "UserId": user_id,
+                "EnableImages": "false",
+            }),
+            timeout=60,
+        )
+
+        if status != 200 or not isinstance(data, dict) or not isinstance(data.get("Items"), list):
+            raise JellyfinDownloadError("The liked music could not be read from Jellyfin.")
+
+        return [item for item in data["Items"] if isinstance(item, dict)]
+
     async def find_playlist(self, server_name: str, user_id: str, name: str) -> str | None:
         """The id of the user's playlist with exactly this name, if there is one."""
         playlists = await self._get_items(

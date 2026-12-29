@@ -1448,6 +1448,8 @@ EXPECTED = {
         "ALERT_CHANNEL_ID: tracked: False | removed: [('channel', 271)]",
         "command still working: [] | done: [('channel', 230)]",
         "press still working: view stopped: True [] | done: [('channel', 240)]",
+        "watchlist notification in the commands channel: not pressed: [] | searching: [] | done: [('channel', 260)]",
+        "watchlist notification in the downloads channel: not pressed: [] | searching: [] | done: []",
         "restart: on disk: [300, 301, 303, 304]",
         "restart: removed: [('channel', 300)] | cut-off download, downloads and alert channel stay",
         "switched off, tracked: []",

@@ -167,6 +167,20 @@ async def main():
         await settle(0.1); print("press still working: view stopped:", view.is_finished(), await swept(0.35), end=" ")
         GO.set(); await settle(); print("| done:", await swept(0.35))
 
+        # A watchlist notification: the bot posted it by itself, until its button turns it into a search.
+        from modules.torrents.torrent.watchlist import WatchlistFoundView
+        bot.get_cog = lambda name: types.SimpleNamespace(_search=searched)
+        async def searched(interaction, query, category): await interaction.response.defer(); await GO.wait()
+        for number, (mid, channel) in enumerate(((260, 10), (261, 20))):
+            GO.clear(); found = message(mid, answer=False, channel=channel); state.parse_message_create(found); await settle()
+            view = WatchlistFoundView(bot, {"id": "a", "query": "Some Film", "category": "Movies", "user_id": "7"}); state.store_view(view, mid)
+            before = await swept(0.35)
+            state.parse_interaction_create({"id": str(now + 10 + number), "application_id": "99", "type": 3, "token": f"found{mid}", "version": 1, "channel_id": str(channel), "channel": {**CHANNEL, "id": str(channel)}, "user": USER,
+                "message": found, "data": {"custom_id": view.children[0].custom_id, "component_type": 2}, "entitlements": [], "authorizing_integration_owners": {}, "context": 1,
+                "attachment_size_limit": 1, "locale": "en-US"})
+            await settle(0.1); during = await swept(0.35); GO.set(); await settle()
+            print("watchlist notification in the", "commands" if channel == 10 else "downloads", "channel: not pressed:", before, "| searching:", during, "| done:", await swept(0.35))
+
         # A restart: the memory is gone, the file is not.
         for mid in (300, 301): state.parse_message_create(message(mid))
         run("private", now + 2); await settle(0.2)

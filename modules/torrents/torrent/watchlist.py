@@ -5,7 +5,7 @@ from __future__ import annotations
 import discord
 
 from modules.torrents import watchlist
-from utils import seen
+from utils import replies, seen
 from utils.logger import logger
 from utils.open_messages import ExpiringView
 
@@ -154,6 +154,10 @@ class WatchlistFoundView(ExpiringView):
 
         # The normal search: Jellyfin first, then Jackett, with the
         # usual buttons. It replaces this notification.
+        # From here on the message is an answer, so it is removed like the
+        # reply to a command once its buttons are done.
+        replies.track(interaction.message)
+
         await cog._search(
             interaction,
             query=self.entry["query"],

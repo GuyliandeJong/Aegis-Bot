@@ -85,8 +85,9 @@ Held-back messages of the quiet hours are summarised in the alert channel.
 
 The channel you give commands in stays empty: a reply is deleted 2
 minutes after it was last changed (`COMMAND_REPLY_MINUTES`; `0` keeps
-every reply). This covers every command, and messages that buttons post
-in public.
+every reply). This covers every command, messages that buttons post
+in public, and a watchlist notification from the moment you press **Show
+results**: it then becomes the search and the panel of the torrent.
 
 A reply that is in use stays until it no longer is, and the 2 minutes
 start then: its buttons still work, a Jellyfin download reports its

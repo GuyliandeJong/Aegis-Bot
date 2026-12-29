@@ -17,13 +17,11 @@ slash commands and interactions yet. This moves when Fluxer adds them.
 
 ## Built, needs testing
 
-**Music.** Discovery, the daily mixes, their downloads and the playlist
-create and refill have run on a real server. Daily Jams has not: the
+**Music.** Discovery, the daily mixes, their downloads, the playlist
+create and refill, and Jellyfin's play counts as a second source have run on a real server. Daily Jams has not: the
 ListenBrainz calls for it (`playlists/createdfor` and `playlist/<id>`) were
 checked against ListenBrainz's source only, and ListenBrainz makes the
-playlist only once it has some listening. Neither have Jellyfin's play
-counts as a second source for the mixes: how Jellyfin sorts and dates them
-was checked against its source only. Nor has the rotation
+playlist only once it has some listening. Neither has the rotation
 (`MUSIC_ROTATE_DAYS`), which deletes albums nobody liked.
 
 **GameVault packing.** Packing finished downloads, the backlog and new

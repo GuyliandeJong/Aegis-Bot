@@ -829,7 +829,7 @@ state changes.
 | Monitor | Watches | Interval |
 |---|---|---|---|
 | CPU, Memory | Sustained high usage, with separate recovery thresholds | 60 s |
-| Filesystem | Usage of the host's mounted filesystems | 60 s |
+| Filesystem | Usage of the host's mounted filesystems ("Disk Usage" alerts) | 60 s |
 | Temperature | iDRAC temperature sensors | 60 s |
 | Storage | RAID controller, virtual disks and physical drives | 60 s |
 | Hardware | Power supply and fan health through iDRAC | 60 s |

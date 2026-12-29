@@ -42,8 +42,3 @@ UPS.
 the `SYS_RAWIO` and `SYS_ADMIN` capabilities in the compose file and an
 image rebuild, and `SYS_ADMIN` weakens the container's isolation, so it
 is off until you set it up. Not yet run on a real server.
-
-## Small
-
-**Disk usage alert layout.** CPU and temperature alerts share one layout;
-the filesystem alerts do not match it yet.

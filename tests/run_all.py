@@ -229,6 +229,10 @@ EXPECTED = {
         "rises and stays at 81     : . warning . . . . .",
         "warning then critical     : . warning . critical .",
         "legacy state 'ok', 50, 50 : ('. | .'",
+        "warning: Disk Usage High — /mnt/data: '/mnt/data has reached its warning threshold.\\n\\n**Current Usage**\\n81%\\n\\n**Free Space**\\n410 GiB of 2.00 TiB\\n\\n**Warning Threshold**\\n80%\\n\\n**Critical Threshold**\\n90%'",
+        "critical: Disk Usage Critical — /mnt/data: '/mnt/data has reached its critical threshold.\\n\\n**Current Usage**\\n95%\\n\\n**Free Space**\\n410 GiB of 2.00 TiB\\n\\n**Critical Threshold**\\n90%'",
+        "warning: Disk Usage High — /mnt/data: '/mnt/data is below its critical threshold again, but still high.\\n\\n**Current Usage**\\n82%\\n\\n**Free Space**\\n410 GiB of 2.00 TiB\\n\\n**Warning Threshold**\\n80%\\n\\n**Critical Threshold**\\n90%'",
+        "recovered: Disk Usage Normal — /mnt/data: '/mnt/data has returned to normal levels.\\n\\n**Current Usage**\\n50%\\n\\n**Free Space**\\n410 GiB of 2.00 TiB'",
         "High Temperature | Temperature Recovered",
     ],
     "check_music_best_match.py": [

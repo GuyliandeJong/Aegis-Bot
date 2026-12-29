@@ -100,7 +100,7 @@ fs = {"pct": 0}
 
 class FilesystemService:
     async def get_filesystems(s):
-        f = types.SimpleNamespace(mountpoint="/mnt/data", percent_used=fs["pct"], used="u", free="f", total="t")
+        f = types.SimpleNamespace(mountpoint="/mnt/data", percent_used=fs["pct"], used="1.60 TiB", free="410 GiB", total="2.00 TiB")
         return types.SimpleNamespace(filesystems=[f])
 
 
@@ -125,6 +125,13 @@ print("  rises and stays at 81     :", fs_run([79, 81] + [81] * 5))
 print("  flaps, then settles at 81 :", fs_run([79, 81, 79, 81, 79] + [81] * 32))
 print("  warning then critical     :", fs_run([79, 81, 79, 95, 95]))
 print("  flap, settle healthy      :", fs_run([79, 81, 79] + [79] * 31))
+
+state.filesystems = {}; state.alerts = {}; notes = Notes(); m = FilesystemMonitor(notes)
+for v in (79, 81, 95, 82, 50):
+    fs["pct"] = v; asyncio.run(m.check()); CLOCK["now"] += timedelta(minutes=40)
+print("\nDisk usage alert text (the same layout as the CPU and temperature alerts)")
+for level, title, description in notes.sent:
+    print(f"  {level}: {title}: {description!r}")
 
 # ---- temperature recovery + legacy "ok"
 temp = {"c": 0.0}

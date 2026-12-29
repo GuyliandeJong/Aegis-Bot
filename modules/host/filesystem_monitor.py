@@ -96,82 +96,63 @@ class FilesystemMonitor(BaseMonitor):
                 state.save()
                 continue
 
+            mountpoint = filesystem.mountpoint
+            usage = (
+                f"**Current Usage**\n"
+                f"{filesystem.percent_used}%"
+            )
+            space = (
+                f"**Free Space**\n"
+                f"{filesystem.free} of {filesystem.total}"
+            )
+            critical = (
+                f"**Critical Threshold**\n"
+                f"{settings.FILESYSTEM_CRITICAL}%"
+            )
+
             # The filesystem has returned below the warning threshold.
             if current == "healthy":
                 await self.notification_service.recovered(
-                    title=f"Filesystem Recovered — {filesystem.mountpoint}",
-                    resolves=f"filesystem:{filesystem.mountpoint}",
-                    description=(
-                        f"**Mountpoint**\n"
-                        f"{filesystem.mountpoint}\n\n"
-
-                        f"**Current Usage**\n"
-                        f"{filesystem.percent_used}%\n\n"
-
-                        f"**Recovery Threshold**\n"
-                        f"{settings.FILESYSTEM_WARNING}%\n\n"
-
-                        f"**Used**\n"
-                        f"{filesystem.used}\n\n"
-
-                        f"**Available**\n"
-                        f"{filesystem.free}\n\n"
-
-                        f"**Total**\n"
-                        f"{filesystem.total}"
-                    ),
+                    title=f"Disk Usage Normal — {mountpoint}",
+                    resolves=f"filesystem:{mountpoint}",
+                    description="\n\n".join((
+                        f"{mountpoint} has returned to normal levels.",
+                        usage,
+                        space,
+                    )),
                 )
 
-            # The filesystem has crossed the warning threshold.
+            # The filesystem has reached the warning threshold, or came
+            # back to it from critical.
             elif current == "warning":
+                if previous == "critical":
+                    what = "is below its critical threshold again, but still high."
+                else:
+                    what = "has reached its warning threshold."
+
                 await self.notification_service.warning(
-                    title=f"Filesystem Warning — {filesystem.mountpoint}",
-                    problem=f"filesystem:{filesystem.mountpoint}",
-                    description=(
-                        f"**Mountpoint**\n"
-                        f"{filesystem.mountpoint}\n\n"
-
-                        f"**Current Usage**\n"
-                        f"{filesystem.percent_used}%\n\n"
-
-                        f"**Warning Threshold**\n"
-                        f"{settings.FILESYSTEM_WARNING}%\n\n"
-
-                        f"**Used**\n"
-                        f"{filesystem.used}\n\n"
-
-                        f"**Available**\n"
-                        f"{filesystem.free}\n\n"
-
-                        f"**Total**\n"
-                        f"{filesystem.total}"
-                    ),
+                    title=f"Disk Usage High — {mountpoint}",
+                    problem=f"filesystem:{mountpoint}",
+                    description="\n\n".join((
+                        f"{mountpoint} {what}",
+                        usage,
+                        space,
+                        f"**Warning Threshold**\n{settings.FILESYSTEM_WARNING}%",
+                        critical,
+                    )),
                 )
 
-            # The filesystem has crossed the critical threshold.
+            # The filesystem has reached the critical threshold.
             elif current == "critical":
                 await self.notification_service.critical(
-                    title=f"Filesystem Critical — {filesystem.mountpoint}",
-                    problem=f"filesystem:{filesystem.mountpoint}",
-                    description=(
-                        f"**Mountpoint**\n"
-                        f"{filesystem.mountpoint}\n\n"
-
-                        f"**Current Usage**\n"
-                        f"{filesystem.percent_used}%\n\n"
-
-                        f"**Critical Threshold**\n"
-                        f"{settings.FILESYSTEM_CRITICAL}%\n\n"
-
-                        f"**Used**\n"
-                        f"{filesystem.used}\n\n"
-
-                        f"**Available**\n"
-                        f"{filesystem.free}\n\n"
-
-                        f"**Total**\n"
-                        f"{filesystem.total}"
-                    ),
+                    title=f"Disk Usage Critical — {mountpoint}",
+                    problem=f"filesystem:{mountpoint}",
+                    description="\n\n".join((
+                        f"{mountpoint} has reached its critical threshold.",
+                        usage,
+                        space,
+                        critical,
+                    )),
                 )
 
             # Save the new state so the same alert is not repeatedly

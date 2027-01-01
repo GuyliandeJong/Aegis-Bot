@@ -859,6 +859,7 @@ state changes.
 | No peers | qBittorrent without DHT nodes after a network drop | 2 min |
 | Dead torrents | Unfinished torrents without progress for `DEAD_TORRENT_DAYS` | 10 min |
 | UPS | Power outages, low battery and a battery to replace, through NUT | 30 s |
+| Reboots | The message of an update run asking for a reboot | 1 min after an edit, and hourly |
 | SMART | Failing disk health, bad sectors and NVMe wear (when `SMART_DEVICES` is set) | Hourly |
 
 The container monitor alerts once when a container crashes (exits
@@ -1161,6 +1162,37 @@ NUT_UPS=ups            # the name shown by: upsc -l
 The bot only reads the UPS (NUT's `GET VAR`, no login). It can only
 report an outage while its own server is powered, so that server should
 be on the UPS.
+
+### Reboot needed after updates
+
+An update run, for example an Ansible playbook, can report in Discord
+through a webhook. When its message has a line such as "Reboot required:
+web, db", the bot posts "Reboot Needed" in the alert channel with those
+hosts. It works for a new message and for one that is edited after every
+run, which Discord itself does not notify you about.
+
+```text
+REBOOT_WEBHOOK_URL=https://discord.com/api/webhooks/...
+REBOOT_TEXT=Herstart nodig,Reboot required,Reboot needed
+```
+
+- The URL is that of the webhook the update run posts with: Edit Channel,
+  Integrations, Webhooks, Copy Webhook URL. Keep it secret: whoever has it
+  can post in that channel.
+- The bot reads the messages through that URL, so it needs no message
+  content intent and sees nothing else anybody writes. It does need View
+  Channel and Read Message History in that channel.
+- The line has to start with one of the texts in `REBOOT_TEXT`; an emoji or
+  list mark in front is fine. The hosts follow a colon, with commas between.
+- The message is read a minute after its last edit, when the bot starts and
+  every hour. A host that was not named before gives an alert at once; the
+  same hosts again after a later run, at most every 12 hours.
+- A later run that no longer asks for a reboot resolves the alert. The bot
+  does not see the reboot itself, and it cannot restart a host.
+- After a start the log says whose messages were read and which hosts were
+  found. An unexpected name there means the URL is of another webhook.
+- "Update Message Not Readable" comes after three failed reads, 5 minutes
+  apart.
 
 ### SMART disk health
 

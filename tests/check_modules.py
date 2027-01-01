@@ -28,6 +28,7 @@ EVERYTHING = {
     "BACKUP_PATHS": "/srv", "MINECRAFT_SERVERS": "Test=mc.test", "UPTIME_URLS": "https://example.test", "NUT_HOST": "nut.test",
     "FLUXER_WEBHOOK_URL": "https://fluxer.test/v1/webhooks/1/" + SECRET,
     "GAMEVAULT_URL": "http://gamevault.test", "GAMEVAULT_API_KEY": SECRET,
+    "REBOOT_WEBHOOK_URL": "https://discord.test/api/webhooks/1/" + SECRET,
     "LISTENBRAINZ_USER": "listener", "LISTENBRAINZ_TOKEN": SECRET,
 }
 for key in list(os.environ):

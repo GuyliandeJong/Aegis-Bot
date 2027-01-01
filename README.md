@@ -29,6 +29,7 @@ one Discord server and runs in Docker.
 | minecraft | Minecraft Java server status, joins, down alerts | `/minecraft` | `MINECRAFT_SERVERS` |
 | uptime | Public URLs answering and their TLS certificates | — | `UPTIME_URLS` |
 | ups | UPS power outages, low battery and a battery to replace, through NUT (untested on a real UPS) | — | `NUT_HOST` |
+| reboots | An alert when the Discord message of an update run says a host needs a reboot | — | `REBOOT_WEBHOOK_URL` |
 | backup | Alerts when the backup script has not succeeded recently | — | `BACKUP_PATHS` |
 | fluxer | Mirrors every alert to a Fluxer channel | — | `FLUXER_WEBHOOK_URL` |
 

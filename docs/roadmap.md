@@ -36,6 +36,9 @@ GameVault.
 battery to replace. Covered by the checks, but not yet run against a real
 UPS.
 
+**Reboot needed after updates.** Reads the message of an update run through
+its webhook. Checked against a fake Discord, not yet with a real update run.
+
 **SMART disk health.** Hourly `smartctl` checks. It needs the disks and
 the `SYS_RAWIO` and `SYS_ADMIN` capabilities in the compose file and an
 image rebuild, and `SYS_ADMIN` weakens the container's isolation, so it

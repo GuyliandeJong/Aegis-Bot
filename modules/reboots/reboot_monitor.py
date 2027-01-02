@@ -229,9 +229,9 @@ class RebootMonitor(BaseMonitor):
         if not self.logged:
             self.logged = True
             logger.info(
-                "[RebootMonitor] Messages read from: %s. Reboot needed: %s.",
+                "[RebootMonitor] Messages read from: %s. Hosts that need a reboot: %d.",
                 ", ".join(newest) or "nobody (no message of this webhook found)",
-                ", ".join(hosts) or "none",
+                len(hosts),
             )
 
         return hosts, last, link
@@ -272,19 +272,17 @@ class RebootMonitor(BaseMonitor):
         if first or (not new and not again):
             return
 
-        names = "\n".join(f"- {discord.utils.escape_markdown(name[:100])}" for name in hosts[:30])
+        logger.info("[RebootMonitor] Hosts that need a reboot: %d", len(hosts))
 
-        if len(hosts) > 30:
-            names += f"\n- and {len(hosts) - 30} more"
-
-        logger.info("[RebootMonitor] Reboot needed: %s", ", ".join(hosts))
+        # No names: the update message, one tap away, has them.
+        what = "The server needs" if len(hosts) == 1 else f"{len(hosts)} servers need"
 
         await self.notification_service.warning(
             title="Reboot Needed",
             problem="reboot",
             description=(
-                "Restart to finish installing the updates:\n"
-                f"{names}\n\n[Open the update message]({link})"
+                f"{what} a restart to finish installing the updates.\n\n"
+                f"[Open the update message]({link})"
             ),
         )
         self.state["alerted"] = self._now()

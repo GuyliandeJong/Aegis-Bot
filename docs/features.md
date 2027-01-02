@@ -1167,8 +1167,9 @@ be on the UPS.
 
 An update run, for example an Ansible playbook, can report in Discord
 through a webhook. When its message has a line such as "Reboot required:
-web, db", the bot posts "Reboot Needed" in the alert channel with those
-hosts. It works for a new message and for one that is edited after every
+web, db", the bot posts "Reboot Needed" in the alert channel. The alert
+says how many servers it is about and links to the message, which has the
+names. It works for a new message and for one that is edited after every
 run, which Discord itself does not notify you about.
 
 ```text
@@ -1191,8 +1192,8 @@ REBOOT_TEXT=Herstart nodig,Reboot required,Reboot needed
   reboot long done.
 - A later run that no longer asks for a reboot resolves the alert. The bot
   does not see the reboot itself, and it cannot restart a host.
-- After a start the log says whose messages were read and which hosts were
-  found. An unexpected name there means the URL is of another webhook.
+- After a start the log says whose messages were read and how many hosts need
+  a reboot. An unexpected name there means the URL is of another webhook.
 - "Update Message Not Readable" comes after three failed reads, 5 minutes
   apart.
 

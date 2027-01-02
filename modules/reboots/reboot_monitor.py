@@ -86,6 +86,9 @@ class RebootMonitor(BaseMonitor):
     run can edit it several times. It is also read at startup and every hour,
     for an edit made while the bot was not connected.
 
+    The very first read only sets the starting point: what an old run asked
+    for may have been done long ago.
+
     A host that was not named before gives an alert at once. The same hosts
     give another one when the message changed again, at most every 12 hours.
     """
@@ -107,7 +110,7 @@ class RebootMonitor(BaseMonitor):
 
     def __init__(self, notification_service):
         self.notification_service = notification_service
-        self.state = {"hosts": [], "alerted": 0, "seen": 0, "failures": 0, "down": False, "messages": []}
+        self.state = {"hosts": [], "alerted": 0, "seen": 0, "read": False, "failures": 0, "down": False, "messages": []}
         self.due = 0.0
         self.logged = False
         self.load_state()
@@ -127,6 +130,8 @@ class RebootMonitor(BaseMonitor):
 
                 if isinstance(data, dict):
                     self.state.update(data)
+                    # A file from before "read" was kept.
+                    self.state["read"] = data.get("read", bool(data.get("seen")))
         except Exception as ex:
             logger.error("[RebootMonitor] Failed to load state: %s", ex)
 
@@ -243,6 +248,7 @@ class RebootMonitor(BaseMonitor):
         self.state["down"] = False
 
         known = self.state["hosts"]
+        first, self.state["read"] = not self.state["read"], True
 
         if not hosts:
             if known:
@@ -262,7 +268,8 @@ class RebootMonitor(BaseMonitor):
         self.state["hosts"] = hosts
         self.state["seen"] = changed
 
-        if not new and not again:
+        # "alerted" stays 0, so the next run alerts about the same hosts.
+        if first or (not new and not again):
             return
 
         names = "\n".join(f"- {discord.utils.escape_markdown(name[:100])}" for name in hosts[:30])

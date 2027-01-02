@@ -37,7 +37,8 @@ battery to replace. Covered by the checks, but not yet run against a real
 UPS.
 
 **Reboot needed after updates.** Reads the message of an update run through
-its webhook. Checked against a fake Discord, not yet with a real update run.
+its webhook. Reading the message works on a real server; an alert after a
+real update run has not been seen yet.
 
 **SMART disk health.** Hourly `smartctl` checks. It needs the disks and
 the `SYS_RAWIO` and `SYS_ADMIN` capabilities in the compose file and an

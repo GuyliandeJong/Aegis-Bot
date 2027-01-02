@@ -1186,7 +1186,9 @@ REBOOT_TEXT=Herstart nodig,Reboot required,Reboot needed
   list mark in front is fine. The hosts follow a colon, with commas between.
 - The message is read a minute after its last edit, when the bot starts and
   every hour. A host that was not named before gives an alert at once; the
-  same hosts again after a later run, at most every 12 hours.
+  same hosts again after a later run, at most every 12 hours. The first
+  read after you set this up gives no alert: that run can be old, and the
+  reboot long done.
 - A later run that no longer asks for a reboot resolves the alert. The bot
   does not see the reboot itself, and it cannot restart a host.
 - After a start the log says whose messages were read and which hosts were

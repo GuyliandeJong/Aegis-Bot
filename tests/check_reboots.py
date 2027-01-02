@@ -88,12 +88,16 @@ async def main():
     notes = Notes(bot); monitor = RM.RebootMonitor(notes)
 
     async def later(seconds): CLOCK[0] += seconds; await monitor.check(); return notes.take()
-    async def edit(data): state.parse_message_update(hidden(data)); await asyncio.sleep(0.02)
+    async def edit(data):
+        for old in [x for x in bot.extra_events.get("on_raw_message_edit", []) if x.__self__ is not monitor]: bot.remove_listener(old, "on_raw_message_edit")
+        state.parse_message_update(hidden(data)); await asyncio.sleep(0.02)
 
     try:
         print("== edits ==")
         put(500, RUN.format("🔄 Herstart nodig: web"), edited=False); put(600, "🔄 Updated\nRestart", name="Aegis-Updates")
-        await monitor.check(); print("at startup:", notes.sent); notes.take()
+        print("first start, an old run asks for a reboot:", await later(0))
+        put(600, "🔄 Updated\nRestart", name="Aegis-Updates"); monitor = RM.RebootMonitor(notes); await edit(MESSAGES[600]); print("restart by an update that edits its own message on the webhook:", await later(61))
+        CLOCK[0] += 60; put(500, RUN.format("🔄 Herstart nodig: web")); await edit(MESSAGES[500]); CLOCK[0] += 61; await monitor.check(); print("next run, same host:", notes.sent); notes.take()
         put(500, RUN.format("🔄 Herstart nodig: web, db")); await edit(MESSAGES[500])
         print("edited: after 30 s:", await later(30), "| after 60 s:", await later(31))
         CLOCK[0] += 3600; put(500, RUN.format("🔄 Herstart nodig: web, db")); await edit(MESSAGES[500]); print("same hosts, next run an hour later:", await later(61))
@@ -104,6 +108,10 @@ async def main():
         BURIED.add(500); put(500, RUN.format("🔄 Herstart nodig: old")); print("edited unseen, message no longer in the history, hourly read:", await later(3601))
         monitor = RM.RebootMonitor(notes); print("restart, nothing new:", await later(0))
         put(500, RUN.format("➖ Geen")); await edit(MESSAGES[500]); await monitor.on_edit(types.SimpleNamespace(data={"webhook_id": str(HOOK)}, message_id=500)); print("no reboot any more:", await later(61), "| again:", await later(3601))
+
+        for first in ("➖ Niets te doen", "🔄 Herstart nodig: web"):
+            RM.RebootMonitor.STATE_FILE.unlink(); CLOCK[0] += 60; put(500, RUN.format(first)); monitor = RM.RebootMonitor(notes); await monitor.check()
+            CLOCK[0] += 60; put(500, RUN.format("🔄 Herstart nodig: new")); await edit(MESSAGES[500]); print("new install with", repr(first[2:]), "then a run that names another host:", await later(61))
 
         print("== not readable ==")
         FAIL["history"] = 403; out = [await later(3601)] + [await later(301) for _ in range(4)]; print("no access:", out)
